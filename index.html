@@ -424,7 +424,7 @@ h1,h2,h3,p{margin:0}.brand h1{font-size:22px}.brand small{color:var(--muted)}
 <section id="sportsHub">
   <div class="sportsWrap">
     <div class="sportsHeaderBar">
-      <div class="brand">Sports <span>Scorer</span></div>
+      <div class="brand">Sup <span>Shot</span></div>
       <div class="menuWrap">
         <button class="sportsMenuBtn" aria-label="Open menu" onclick="toggleMainMenu()">⋮</button>
         <div id="mainMenu" class="menuPanel">
@@ -499,7 +499,7 @@ h1,h2,h3,p{margin:0}.brand h1{font-size:22px}.brand small{color:var(--muted)}
 <div id="basketballScorer" class="sportScorer">
   <div class="scorerWrap">
     <div class="sportTop"><button class="sportBack" onclick="showSportsHub()">← Sports</button><h2>🏀 Basketball Scorer</h2></div>
-    <div class="scoreHero"><div class="scoreLine"><div class="teamBox"><small id="bbNameA">Home</small><div class="bigScore" id="bbA">0</div></div><div class="scoreMeta"><b id="bbClock">10:00</b><div>Quarter <span id="bbQ">1</span></div></div><div class="teamBox"><small id="bbNameB">Away</small><div class="bigScore" id="bbB">0</div></div></div><div class="matchStatus" id="bbStatus">Quarter 1</div></div>
+    <div class="scoreHero"><div class="scoreLine"><div class="teamBox"><small id="bbNameA">Home</small><div class="bigScore" id="bbA">0</div></div><div class="scoreMeta"><b id="bbClock">10:00</b><div id="bbPeriodLabel">Q1</div></div><div class="teamBox"><small id="bbNameB">Away</small><div class="bigScore" id="bbB">0</div></div></div><div class="matchStatus" id="bbStatus">Quarter 1</div></div>
     <div class="winChance" id="basketballWinChance">
       <div class="winChanceHead"><b>🏆 Winning Chances</b><small>Live estimate</small></div>
       <div class="winChanceTeams"><div class="winChanceTeam"><b id="bbWinTeamA">Home</b><b class="winChancePct" id="bbWinPctA">50%</b></div><div>vs</div><div class="winChanceTeam right"><b id="bbWinTeamB">Away</b><b class="winChancePct" id="bbWinPctB">50%</b></div></div>
@@ -507,9 +507,17 @@ h1,h2,h3,p{margin:0}.brand h1{font-size:22px}.brand small{color:var(--muted)}
       <div class="winChanceNote" id="bbWinNote">Live game estimate.</div>
     </div>
     <div class="scorerGrid">
-      <div class="scorerPanel"><h3>Teams & Format</h3><div class="fieldRow"><input id="bbInA" placeholder="Home team"><input id="bbInB" placeholder="Away team"></div><div class="fieldRow" style="margin-top:10px"><input id="bbQuarterMins" type="number" value="10" min="1" placeholder="Minutes / quarter"><input id="bbQTotal" type="number" value="4" min="1" placeholder="Quarters"></div><button class="primaryBtn" style="margin-top:10px;width:100%" onclick="bbStart()">Start Match</button></div>
+      <div class="scorerPanel"><h3>Teams & Format</h3><div class="fieldRow"><input id="bbInA" placeholder="Home team"><input id="bbInB" placeholder="Away team"></div><div class="fieldRow" style="margin-top:10px">
+          <select id="bbFormat" onchange="bbFormatChanged()">
+            <option value="fiba" selected>FIBA — 10 min</option>
+            <option value="nba">NBA — 12 min</option>
+            <option value="custom">Custom</option>
+          </select>
+          <input id="bbQuarterMins" type="number" value="10" min="1" max="60" step="1" placeholder="Minutes / period">
+          <input id="bbQTotal" type="number" value="4" min="1" max="12" step="1" placeholder="Periods">
+        </div><button class="primaryBtn" style="margin-top:10px;width:100%" onclick="bbStart()">Start Match</button></div>
       <div class="scorerPanel"><h3>Score Actions</h3><div class="actionGrid"><button onclick="bbPoint(1,1)">+1 Home</button><button onclick="bbPoint(1,2)">+2 Home</button><button onclick="bbPoint(1,3)">+3 Home</button><button onclick="bbPoint(2,1)">+1 Away</button><button onclick="bbPoint(2,2)">+2 Away</button><button onclick="bbPoint(2,3)">+3 Away</button><button onclick="bbUndo()">↩ Undo</button><button onclick="bbReset()" class="dangerBtn">Reset</button></div></div>
-      <div class="scorerPanel"><h3>Game Controls</h3><div class="actionGrid"><button onclick="bbToggle()">▶ / ⏸ Clock</button><button onclick="bbNextQ()">Next Quarter</button><button onclick="bbFoul(1)">Home Foul</button><button onclick="bbFoul(2)">Away Foul</button></div><div class="statList" style="margin-top:12px"><div class="stat"><b id="bbFoulA">0</b><span>Home fouls</span></div><div class="stat"><b id="bbFoulB">0</b><span>Away fouls</span></div><div class="stat"><b id="bbPoss">Home</b><span>Possession</span></div></div></div>
+      <div class="scorerPanel"><h3>Game Controls</h3><div class="actionGrid"><button onclick="bbToggle()">▶ / ⏸ Clock</button><button onclick="bbNextQ()">Next Period / OT</button><button onclick="bbFoul(1)">Home Foul</button><button onclick="bbFoul(2)">Away Foul</button></div><div class="statList" style="margin-top:12px"><div class="stat"><b id="bbFoulA">0</b><span>Home period fouls</span></div><div class="stat"><b id="bbFoulB">0</b><span>Away period fouls</span></div><div class="stat"><b id="bbPoss">Home</b><span>Possession</span></div></div></div>
       <div class="scorerPanel"><h3>Team Setup</h3><p style="color:var(--muted);font-size:13px">Use the score buttons for field goals and free throws. Quarter, clock, fouls and possession are tracked separately.</p></div>
     </div>
   </div>
@@ -1399,10 +1407,12 @@ setInterval(()=>{
   }
   if (bb.run && bb.sec > 0) {
     bb.sec--;
-    if(bb.sec===0){
-      bb.run=false;
-      $("bbStatus").textContent="Quarter time over";
+
+    if (bb.sec === 0) {
+      bb.run = false;
+      $("bbStatus").textContent = bbPeriodEndedStatus();
     }
+
     bbRender();
   }
 },1000);
@@ -1431,14 +1441,54 @@ function updateBadmintonWinningChances(){
  const edge=clamp(gameDiff*30+pointDiff*2.2,-45,45);
  setWinChance('bd',50+edge,'Game '+bd.game+' • '+bd.a+'–'+bd.b+' • '+ga+'–'+gb+' games');
 }
-function updateBasketballWinningChances(){
- const a=$('bbNameA')?.textContent||'Home',b=$('bbNameB')?.textContent||'Away';
- $('bbWinTeamA').textContent=a;$('bbWinTeamB').textContent=b;
- const final=bb.q>=bb.qa&&bb.sec<=0;
- const diff=bb.a-bb.b,remainingQ=Math.max(0,bb.qa-bb.q),remaining=remainingQ*bb.mins*60+bb.sec;
- if(final){setWinChance('bb',diff>0?100:diff<0?0:50,'Match time over • '+(diff===0?'Tie game':'final score decides the result'));return;}
- const edge=clamp(diff*(3.2+2.5*(1-Math.min(remaining,bb.qa*bb.mins*60)/(bb.qa*bb.mins*60))),-45,45);
- setWinChance('bb',50+edge,'Score '+bb.a+'–'+bb.b+' • Q'+bb.q+' • '+Math.ceil(bb.sec/60)+' min in quarter');
+function updateBasketballWinningChances() {
+  const a = $("bbNameA")?.textContent || "Home";
+  const b = $("bbNameB")?.textContent || "Away";
+
+  $("bbWinTeamA").textContent = a;
+  $("bbWinTeamB").textContent = b;
+
+  const diff = bb.a - bb.b;
+
+  if (bbIsFinal()) {
+    setWinChance(
+      "bb",
+      diff > 0 ? 100 : 0,
+      (diff > 0 ? a : b) + " wins the match."
+    );
+    return;
+  }
+
+  if (bb.sec <= 0 && diff === 0 && bb.q >= bb.qa) {
+    setWinChance(
+      "bb",
+      50,
+      bb.q === bb.qa
+        ? "Tied after regulation • Overtime required"
+        : "Overtime tied • Another overtime period is available"
+    );
+    return;
+  }
+
+  const regularDuration = bb.qa * bb.mins * 60;
+  const remainingRegularPeriods = Math.max(0, bb.qa - bb.q);
+  const remaining = bb.q <= bb.qa
+    ? remainingRegularPeriods * bb.mins * 60 + bb.sec
+    : 5 * 60 + bb.sec;
+
+  // This is an indicative live estimate, not a statistically calibrated prediction.
+  const progress = bb.q > bb.qa
+    ? 1
+    : 1 - Math.min(remaining, regularDuration) / Math.max(1, regularDuration);
+  const edge = clamp(diff * (3.2 + 2.5 * progress), -45, 45);
+
+  setWinChance(
+    "bb",
+    50 + edge,
+    "Score " + bb.a + "–" + bb.b +
+    " • " + bbPeriodName() +
+    " • " + Math.ceil(bb.sec / 60) + " min remaining"
+  );
 }
 function updateTableTennisWinningChances(){
  const a=$('ttNameA')?.textContent||'Player 1',b=$('ttNameB')?.textContent||'Player 2';
@@ -1532,15 +1582,222 @@ function bdReset(){bdStart()}
 function bdServe(t){bd.serve=t;bdRender()}
 
 /* ===== Basketball scorer ===== */
-const bb={a:0,b:0,q:1,qa:4,mins:10,sec:600,run:false,fa:0,fb:0,pos:1,h:[]};
-function bbRender(){ updateBasketballWinningChances(); $("bbA").textContent=bb.a;$("bbB").textContent=bb.b;$("bbQ").textContent=bb.q;$("bbFoulA").textContent=bb.fa;$("bbFoulB").textContent=bb.fb;$("bbPoss").textContent=bb.pos===1?$("bbNameA").textContent:$("bbNameB").textContent;$("bbClock").textContent=String(Math.floor(bb.sec/60)).padStart(2,"0")+":"+String(bb.sec%60).padStart(2,"0")}
-function bbStart(){bb.a=bb.b=bb.fa=bb.fb=0;bb.q=1;bb.qa=+($("bbQTotal").value||4);bb.mins=+($("bbQuarterMins").value||10);bb.sec=bb.mins*60;bb.pos=1;bb.h=[];$("bbNameA").textContent=$("bbInA").value||"Home";$("bbNameB").textContent=$("bbInB").value||"Away";$("bbStatus").textContent="Quarter 1";bbRender()}
-function bbPoint(t,p){if(bb.q>=bb.qa&&bb.sec<=0){toast("Match is over");return;}bb.h.push({a:bb.a,b:bb.b,q:bb.q,qa:bb.qa,mins:bb.mins,sec:bb.sec,run:bb.run,fa:bb.fa,fb:bb.fb,pos:bb.pos});t===1?bb.a+=p:bb.b+=p;bb.pos=t;SFX.basketballPoint(p);bbRender()}
-function bbUndo(){const h=bb.h.pop();if(h)Object.assign(bb,h);bbRender()}
-function bbReset(){bbStart()}
-function bbToggle(){if(bb.q>=bb.qa&&bb.sec<=0){bb.run=false;$("bbStatus").textContent="Match is over";bbRender();return;}if(bb.sec<=0)bb.sec=bb.mins*60;bb.run=!bb.run;$("bbStatus").textContent=bb.run?"Clock running":"Clock paused";bbRender();}
-function bbNextQ(){if(bb.q<bb.qa){bb.q++;bb.sec=bb.mins*60;$("bbStatus").textContent="Quarter "+bb.q;bbRender()}}
-function bbFoul(t){t===1?bb.fa++:bb.fb++;SFX.whistle();bbRender()}
+const bb = {
+  a: 0, b: 0,
+  q: 1, qa: 4,
+  mins: 10, sec: 600,
+  run: false,
+  fa: 0, fb: 0,
+  pos: 1,
+  h: []
+};
+
+function bbFormatChanged() {
+  const format = $("bbFormat").value;
+
+  if (format === "nba") {
+    $("bbQuarterMins").value = 12;
+    $("bbQTotal").value = 4;
+  } else if (format === "fiba") {
+    $("bbQuarterMins").value = 10;
+    $("bbQTotal").value = 4;
+  }
+}
+
+function bbIsFinal() {
+  return bb.q >= bb.qa && bb.sec <= 0 && bb.a !== bb.b;
+}
+
+function bbPeriodName() {
+  return bb.q <= bb.qa
+    ? "Q" + bb.q
+    : "OT " + (bb.q - bb.qa);
+}
+
+function bbPeriodDuration() {
+  // FIBA and NBA both use five-minute overtime periods.
+  return (bb.q > bb.qa ? 5 : bb.mins) * 60;
+}
+
+function bbPeriodEndedStatus() {
+  if (bb.q < bb.qa) {
+    return "End of " + bbPeriodName() + " • Next period available";
+  }
+
+  if (bb.a === bb.b) {
+    return bb.q === bb.qa
+      ? "End of regulation • Overtime required"
+      : "Overtime tied • Another overtime required";
+  }
+
+  return "Match over • " + (bb.a > bb.b
+    ? $("bbNameA").textContent
+    : $("bbNameB").textContent) + " wins";
+}
+
+function bbSnapshot() {
+  bb.h.push({
+    a: bb.a,
+    b: bb.b,
+    q: bb.q,
+    qa: bb.qa,
+    mins: bb.mins,
+    sec: bb.sec,
+    run: bb.run,
+    fa: bb.fa,
+    fb: bb.fb,
+    pos: bb.pos,
+    status: $("bbStatus").textContent
+  });
+}
+
+function bbRender() {
+  updateBasketballWinningChances();
+
+  $("bbA").textContent = bb.a;
+  $("bbB").textContent = bb.b;
+  $("bbPeriodLabel").textContent = bbPeriodName();
+  $("bbFoulA").textContent = bb.fa;
+  $("bbFoulB").textContent = bb.fb;
+  $("bbPoss").textContent =
+    bb.pos === 1 ? $("bbNameA").textContent : $("bbNameB").textContent;
+
+  $("bbClock").textContent =
+    String(Math.floor(bb.sec / 60)).padStart(2, "0") +
+    ":" +
+    String(bb.sec % 60).padStart(2, "0");
+}
+
+function bbStart() {
+  const mins = Number($("bbQuarterMins").value);
+  const periods = Number($("bbQTotal").value);
+
+  if (!Number.isInteger(mins) || mins < 1 || mins > 60) {
+    toast("Enter period length from 1 to 60 minutes");
+    return;
+  }
+
+  if (!Number.isInteger(periods) || periods < 1 || periods > 12) {
+    toast("Enter between 1 and 12 periods");
+    return;
+  }
+
+  bb.a = 0;
+  bb.b = 0;
+  bb.q = 1;
+  bb.qa = periods;
+  bb.mins = mins;
+  bb.sec = mins * 60;
+  bb.run = false;
+  bb.fa = 0;
+  bb.fb = 0;
+  bb.pos = 1;
+  bb.h = [];
+
+  $("bbNameA").textContent = $("bbInA").value.trim() || "Home";
+  $("bbNameB").textContent = $("bbInB").value.trim() || "Away";
+  $("bbStatus").textContent = "Match started • Q1";
+
+  bbRender();
+}
+
+function bbPoint(team, points) {
+  if (bbIsFinal() || bb.sec <= 0) {
+    toast("The current period has ended");
+    return;
+  }
+
+  if (![1, 2].includes(team) || ![1, 2, 3].includes(points)) {
+    return;
+  }
+
+  bbSnapshot();
+
+  if (team === 1) {
+    bb.a += points;
+  } else {
+    bb.b += points;
+  }
+
+  bb.pos = team;
+  SFX.basketballPoint(points);
+  bbRender();
+}
+
+function bbUndo() {
+  const previous = bb.h.pop();
+  if (!previous) return;
+
+  Object.assign(bb, previous);
+  $("bbStatus").textContent = previous.status;
+  bbRender();
+}
+
+function bbReset() {
+  bbStart();
+}
+
+function bbToggle() {
+  if (bbIsFinal()) {
+    bb.run = false;
+    $("bbStatus").textContent = "Match is over";
+    bbRender();
+    return;
+  }
+
+  if (bb.sec <= 0) {
+    bb.run = false;
+    $("bbStatus").textContent = bbPeriodEndedStatus();
+    bbRender();
+    return;
+  }
+
+  bb.run = !bb.run;
+  $("bbStatus").textContent = bb.run ? "Clock running" : "Clock paused";
+  bbRender();
+}
+
+function bbNextQ() {
+  if (bbIsFinal()) {
+    $("bbStatus").textContent = "Match is over";
+    return;
+  }
+
+  if (bb.sec > 0) {
+    toast("The current period must finish first");
+    return;
+  }
+
+  bbSnapshot();
+  bb.run = false;
+  bb.q++;
+  bb.sec = bbPeriodDuration();
+  bb.fa = 0;
+  bb.fb = 0;
+
+  $("bbStatus").textContent = bbPeriodName() + " started";
+  bbRender();
+}
+
+function bbFoul(team) {
+  if (bbIsFinal() || bb.sec <= 0) {
+    toast("The current period has ended");
+    return;
+  }
+
+  if (![1, 2].includes(team)) return;
+
+  bbSnapshot();
+
+  if (team === 1) {
+    bb.fa++;
+  } else {
+    bb.fb++;
+  }
+
+  SFX.whistle();
+  bbRender();
+}
 
 /* ===== Table tennis scorer ===== */
 const tt={a:0,b:0,ga:0,gb:0,game:1,target:11,best:5,serve:1,h:[]};
@@ -1603,7 +1860,7 @@ document.addEventListener("keydown",e=>{
     <div class="aboutSection"><h4>👨‍💻 About the Creator</h4><p>Hi, I’m Devesh Goswami, a student, the creator and developer of SupShot. This project is built to make sports scoring simple, accessible and enjoyable.</p></div>
     <div class="aboutSection"><h4>✨ Highlights</h4><ul><li>Multi-sport scorekeeping</li><li>Match progress and statistics</li><li>Responsive phone and desktop interface</li><li>Live winning-chances estimates</li></ul></div>
     <div class="aboutSection"><h4>🙏 Credits</h4><p>Thanks to the open-source tools, browser technologies and resources that help make this project possible. Individual third-party assets can be listed here as the project grows.</p></div>
-    <div class="aboutSection"><h4>🔖 Version</h4><span class="aboutVersion">Version 12.1.6</span></div>
+    <div class="aboutSection"><h4>🔖 Version</h4><span class="aboutVersion">Version 13.1.6</span></div>
     <div class="aboutSection"><h4>©️ Copyright</h4><p>Made with care by Devesh Goswami.</p></div>
   </div>
 </div>

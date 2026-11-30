@@ -65,5 +65,5 @@ app.use((err, req, res, next) => {
 
 // Start Server
 app.listen(PORT, () => {
-    console.log(`Sports Scorer Backend running on port ${PORT}`);
+    console.log(`SupShot Backend running on port ${PORT}`);
 });
