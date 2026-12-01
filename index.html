@@ -421,47 +421,20 @@ h1,h2,h3,p{margin:0}.brand h1{font-size:22px}.brand small{color:var(--muted)}
 @media(prefers-reduced-motion:reduce){#footballScorer *,#badmintonScorer *,#basketballScorer *,#tableTennisScorer *{animation:none!important;transition:none!important}}
 
 
-/* ===== SupShot identity, search and profile layer ===== */
-.sportsHeaderBar{display:grid;grid-template-columns:auto auto minmax(180px,1fr) auto;align-items:center;gap:18px}
-.ssProfileBtn{display:flex;align-items:center;justify-content:center;width:48px;height:48px;border-radius:50%;border:2px solid var(--green);background:linear-gradient(135deg,#173b61,#0d1a2b);color:#fff;font-size:22px;font-weight:900;overflow:hidden}
-.ssProfileBtn img{width:100%;height:100%;object-fit:cover}
-.ssSearchWrap{width:min(100%,520px);justify-self:center;position:relative}
-.ssSearch{width:100%;padding:13px 16px 13px 42px;border-radius:14px;border:1px solid var(--line);background:rgba(13,26,43,.92);color:var(--text);outline:none}
-.ssSearch:focus{border-color:var(--green);box-shadow:0 0 0 3px rgba(24,196,125,.12)}
-.ssSearchIcon{position:absolute;left:15px;top:50%;transform:translateY(-50%);opacity:.7}
-.ssIdentityModal{z-index:10020}
-.ssIdentityBox{width:min(460px,100%);padding:24px;background:linear-gradient(160deg,#142b45,#0b1727);border:1px solid #294563;border-radius:22px;box-shadow:0 25px 80px rgba(0,0,0,.55);color:#f5f7fb}
-.ssIdentityBrand{text-align:center;font-size:27px;font-weight:950;margin-bottom:6px}
-.ssIdentitySub{text-align:center;color:#a9bad0;font-size:13px;line-height:1.5;margin-bottom:20px}
-.ssIdentityChoices{display:grid;gap:10px}
-.ssIdentityChoices button,.ssIdentitySubmit{width:100%;padding:13px 15px;border-radius:12px;border:1px solid #34516f;background:#142943;color:#fff;font-weight:850}
-.ssIdentityChoices button:hover{border-color:#18c47d;transform:translateY(-1px)}
-.ssIdentityChoices .ssPrimary,.ssIdentitySubmit{background:linear-gradient(135deg,#18c47d,#07955c);color:#04170e;border:0}
-.ssIdentityForm{display:grid;gap:10px}
-.ssIdentityForm input{width:100%;padding:12px;border-radius:10px;border:1px solid #34516f;background:#081421;color:#fff;outline:none}
-.ssIdentityForm input:focus{border-color:#18c47d}
-.ssIdentityBack{background:transparent!important;border:0!important;color:#8bdcba!important;text-decoration:underline;padding:7px!important}
-.ssProfileBox{width:min(720px,100%);max-height:90vh;overflow:auto}
-.ssProfileHero{display:flex;align-items:center;gap:14px;padding:12px 0 18px}
-.ssAvatarLarge{width:62px;height:62px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(135deg,#18c47d,#168be0);font-size:28px;font-weight:900}
-.ssProfileGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-.ssProfileTile{padding:13px;border:1px solid var(--line);border-radius:13px;background:var(--panel2);min-width:0}
-.ssProfileTile small{display:block;color:var(--muted);margin-bottom:5px}
-.ssProfileTile strong{overflow-wrap:anywhere}
-.ssPlayerList{display:grid;gap:8px;margin-top:10px}
-.ssPlayerItem{padding:12px;border:1px solid var(--line);border-radius:12px;display:flex;justify-content:space-between;align-items:center;gap:10px}
-.ssPlayerItem button{padding:8px 10px;border-radius:9px;border:1px solid var(--line);background:var(--panel);color:var(--text)}
-.ssModalTitle{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px}
-.ssModalTitle button{border:0;background:transparent;color:var(--text);font-size:26px}
-.ssHidden{display:none!important}
-@media(max-width:700px){
- .sportsHeaderBar{grid-template-columns:auto auto minmax(90px,1fr) auto;gap:8px}
- .ssProfileBtn{width:42px;height:42px}
- .ssSearch{padding:11px 10px 11px 34px;font-size:13px}
- .ssSearchIcon{left:11px}
- .ssIdentityBox{padding:19px}
- .ssProfileGrid{grid-template-columns:1fr}
-}
+/* ===== SupShot accounts, player search and match roster ===== */
+.sportsHeaderBar{display:grid!important;grid-template-columns:auto auto minmax(180px,1fr) auto!important;align-items:center;gap:16px!important}
+.ssProfileBtn{width:48px;height:48px;border-radius:50%;border:2px solid var(--green);background:linear-gradient(135deg,#173b61,#0d1a2b);color:#fff;font-weight:900;font-size:20px;cursor:pointer}
+.ssSearchWrap{position:relative;width:min(100%,520px);justify-self:center}
+.ssSearch{width:100%;padding:12px 14px 12px 40px;border-radius:13px;border:1px solid var(--line);background:var(--panel);color:var(--text)}
+.ssSearchIcon{position:absolute;left:14px;top:50%;transform:translateY(-50%);opacity:.7}
+.ssSearchResults{position:absolute;top:calc(100% + 7px);left:0;right:0;z-index:10030;background:var(--panel);border:1px solid var(--line);border-radius:13px;box-shadow:var(--shadow);max-height:300px;overflow:auto}
+.ssSearchResult{display:flex;justify-content:space-between;gap:10px;padding:11px 13px;border-bottom:1px solid var(--line);cursor:pointer}.ssSearchResult:last-child{border:0}.ssSearchResult:hover{background:var(--panel2)}
+.ssModalLayer{position:fixed;inset:0;z-index:10050;background:rgba(0,0,0,.72);display:flex;align-items:center;justify-content:center;padding:16px;overflow:auto}
+.ssModalLayer.ssHidden{display:none!important}.ssModalCard{width:min(540px,100%);max-height:92vh;overflow:auto;padding:22px;background:linear-gradient(160deg,#142b45,#0b1727);border:1px solid #294563;border-radius:20px;box-shadow:0 24px 80px #0009;color:#f5f7fb}
+.ssModalCard.wide{width:min(800px,100%)}.ssModalHead{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:15px}.ssModalHead h2{margin:0;font-size:21px}.ssModalClose{border:0;background:transparent;color:#fff;font-size:27px;cursor:pointer}
+.ssForm{display:grid;gap:11px}.ssForm label{font-size:12px;color:#b8c9dc}.ssForm input,.ssForm select,.ssForm textarea{width:100%;padding:12px;border:1px solid #34516f;border-radius:10px;background:#081421;color:#fff;outline:none}.ssForm input:focus,.ssForm select:focus{border-color:#18c47d}
+.ssPrimary{background:linear-gradient(135deg,#18c47d,#07955c)!important;color:#04170e!important;border:0!important}.ssAction{padding:11px 14px;border:1px solid #34516f;border-radius:11px;background:#142943;color:#fff;font-weight:800;cursor:pointer}.ssHint{font-size:12px;color:#9fb2c8;line-height:1.5}.ssOk{color:#61e5a7}.ssBad{color:#ff9aaa}.ssPlayerRow,.ssRosterRow{display:grid;grid-template-columns:minmax(0,1fr) 120px auto;align-items:center;gap:9px;padding:10px;border:1px solid #294563;border-radius:11px;margin-top:8px}.ssPlayerRow{grid-template-columns:1fr auto}.ssMuted{color:#9fb2c8;font-size:12px}.ssRosterColumns{display:grid;grid-template-columns:1fr 1fr;gap:12px}.ssRosterTeam{border:1px solid #294563;border-radius:13px;padding:12px;min-width:0}.ssRosterTeam h3{margin:0 0 8px}.ssTypeSwitch{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}.ssTypeSwitch button{padding:8px 10px;border-radius:9px;border:1px solid #34516f;background:#10233a;color:#fff}.ssTypeSwitch button.active{border-color:#18c47d;color:#6be6ad}.ssPlayerPick{display:flex;gap:8px;align-items:center;padding:8px;border-bottom:1px solid #294563}.ssPlayerPick input{width:auto}.ssScorerRosterBtn{margin:0 0 12px 10px!important}
+@media(max-width:700px){.sportsHeaderBar{grid-template-columns:auto auto minmax(80px,1fr) auto!important;gap:7px!important}.ssProfileBtn{width:40px;height:40px}.ssSearch{font-size:13px;padding:10px 8px 10px 32px}.ssSearchIcon{left:10px}.ssModalCard{padding:17px}.ssRosterColumns{grid-template-columns:1fr}.ssRosterRow{grid-template-columns:1fr 95px}.ssRosterRow button{grid-column:1/-1}}
 
 </style>
 </head>
@@ -480,7 +453,7 @@ h1,h2,h3,p{margin:0}.brand h1{font-size:22px}.brand small{color:var(--muted)}
     <div class="sportsHeaderBar">
       <button id="ssProfileButton" class="ssProfileBtn" type="button" onclick="ssOpenProfile()" aria-label="Open profile">👤</button>
       <div class="brand">Sup <span>Shot</span></div>
-      <div class="ssSearchWrap"><span class="ssSearchIcon">⌕</span><input id="ssSportSearch" class="ssSearch" type="search" placeholder="Search sports..." aria-label="Search sports" oninput="ssFilterSports(this.value)"></div>
+      <div class="ssSearchWrap"><span class="ssSearchIcon">⌕</span><input id="ssGlobalSearch" class="ssSearch" type="search" placeholder="Search players by name or ID" autocomplete="off"><div id="ssGlobalSearchResults" class="ssSearchResults ssHidden"></div></div>
       <div class="menuWrap">
         <button class="sportsMenuBtn" aria-label="Open menu" onclick="toggleMainMenu()">⋮</button>
         <div id="mainMenu" class="menuPanel">
@@ -517,6 +490,7 @@ h1,h2,h3,p{margin:0}.brand h1{font-size:22px}.brand small{color:var(--muted)}
 <div id="footballScorer" class="sportScorer">
   <div class="scorerWrap">
     <div class="sportTop"><button class="sportBack" onclick="showSportsHub()">← Sports</button><h2>⚽ Football Scorer</h2></div>
+    <button class="btn ssScorerRosterBtn" onclick="ssOpenMatchRoster('football')">👥 Players & Match Roster</button>
     <div class="scoreHero"><div class="scoreLine"><div class="teamBox"><small id="fbTeamA">Home</small><div class="bigScore" id="fbA">0</div></div><div class="scoreMeta"><b id="fbClock">00:00</b><div id="fbHalf">1st Half</div></div><div class="teamBox"><small id="fbTeamB">Away</small><div class="bigScore" id="fbB">0</div></div></div><div class="matchStatus" id="fbStatus">Not started</div></div>
     <div class="winChance" id="footballWinChance">
       <div class="winChanceHead"><b>🏆 Winning Chances</b><small>Live estimate</small></div>
@@ -536,6 +510,7 @@ h1,h2,h3,p{margin:0}.brand h1{font-size:22px}.brand small{color:var(--muted)}
 <div id="badmintonScorer" class="sportScorer">
   <div class="scorerWrap">
     <div class="sportTop"><button class="sportBack" onclick="showSportsHub()">← Sports</button><h2>🏸 Badminton Scorer</h2></div>
+    <button class="btn ssScorerRosterBtn" onclick="ssOpenMatchRoster('badminton')">👥 Players & Match Roster</button>
     <div class="scoreHero"><div class="scoreLine"><div class="teamBox"><small id="bdNameA">Player 1</small><div class="bigScore" id="bdA">0</div></div><div class="scoreMeta"><b>Game <span id="bdGame">1</span></b><div id="bdBest">Best of 3</div></div><div class="teamBox"><small id="bdNameB">Player 2</small><div class="bigScore" id="bdB">0</div></div></div><div class="matchStatus" id="bdStatus">Game in progress</div></div>
     <div class="winChance" id="badmintonWinChance">
       <div class="winChanceHead"><b>🏆 Winning Chances</b><small>Live estimate</small></div>
@@ -555,6 +530,7 @@ h1,h2,h3,p{margin:0}.brand h1{font-size:22px}.brand small{color:var(--muted)}
 <div id="basketballScorer" class="sportScorer">
   <div class="scorerWrap">
     <div class="sportTop"><button class="sportBack" onclick="showSportsHub()">← Sports</button><h2>🏀 Basketball Scorer</h2></div>
+    <button class="btn ssScorerRosterBtn" onclick="ssOpenMatchRoster('basketball')">👥 Players & Match Roster</button>
     <div class="scoreHero"><div class="scoreLine"><div class="teamBox"><small id="bbNameA">Home</small><div class="bigScore" id="bbA">0</div></div><div class="scoreMeta"><b id="bbClock">10:00</b><div id="bbPeriodLabel">Q1</div></div><div class="teamBox"><small id="bbNameB">Away</small><div class="bigScore" id="bbB">0</div></div></div><div class="matchStatus" id="bbStatus">Quarter 1</div></div>
     <div class="winChance" id="basketballWinChance">
       <div class="winChanceHead"><b>🏆 Winning Chances</b><small>Live estimate</small></div>
@@ -582,6 +558,7 @@ h1,h2,h3,p{margin:0}.brand h1{font-size:22px}.brand small{color:var(--muted)}
 <div id="tableTennisScorer" class="sportScorer">
   <div class="scorerWrap">
     <div class="sportTop"><button class="sportBack" onclick="showSportsHub()">← Sports</button><h2>🏓 Table Tennis Scorer</h2></div>
+    <button class="btn ssScorerRosterBtn" onclick="ssOpenMatchRoster('table_tennis')">👥 Players & Match Roster</button>
     <div class="scoreHero"><div class="scoreLine"><div class="teamBox"><small id="ttNameA">Player 1</small><div class="bigScore" id="ttA">0</div></div><div class="scoreMeta"><b>Game <span id="ttGame">1</span></b><div>Best of <span id="ttBestLabel">5</span></div></div><div class="teamBox"><small id="ttNameB">Player 2</small><div class="bigScore" id="ttB">0</div></div></div><div class="matchStatus" id="ttStatus">Game in progress</div></div>
     <div class="winChance" id="tableTennisWinChance">
       <div class="winChanceHead"><b>🏆 Winning Chances</b><small>Live estimate</small></div>
@@ -616,6 +593,7 @@ h1,h2,h3,p{margin:0}.brand h1{font-size:22px}.brand small{color:var(--muted)}
   <button class="btn" onclick="toggleTheme()">☀️/🌙</button>
  </div>
 </header>
+<button class="btn ssScorerRosterBtn" onclick="ssOpenMatchRoster('cricket')">👥 Players & Match Roster</button>
 
 <div class="grid">
 <section class="card setup cricketSetupCard" id="cricketSetupCard">
@@ -2024,61 +2002,31 @@ document.addEventListener("keydown",e=>{
     <div class="aboutSection"><h4>👨‍💻 About the Creator</h4><p>Hi, I’m Devesh Goswami, a student, the creator and developer of SupShot. This project is built to make sports scoring simple, accessible and enjoyable.</p></div>
     <div class="aboutSection"><h4>✨ Highlights</h4><ul><li>Multi-sport scorekeeping</li><li>Match progress and statistics</li><li>Responsive phone and desktop interface</li><li>Live winning-chances estimates</li></ul></div>
     <div class="aboutSection"><h4>🙏 Credits</h4><p>Thanks to the open-source tools, browser technologies and resources that help make this project possible. Individual third-party assets can be listed here as the project grows.</p></div>
-    <div class="aboutSection"><h4>🔖 Version</h4><span class="aboutVersion">Version 14.1.6</span></div>
+    <div class="aboutSection"><h4>🔖 Version</h4><span class="aboutVersion">Version 12.1.6</span></div>
     <div class="aboutSection"><h4>©️ Copyright</h4><p>Made with care by Devesh Goswami.</p></div>
   </div>
 </div>
 
 
-<!-- SupShot first-visit identity choice -->
-<div id="ssIdentityModal" class="modal hidden ssIdentityModal" role="dialog" aria-modal="true" aria-labelledby="ssIdentityHeading">
-  <div class="ssIdentityBox">
-    <div class="ssIdentityBrand" id="ssIdentityHeading">🏆 Welcome to SupShot</div>
-    <div class="ssIdentitySub">Choose how you want to enter the Sports Arena. You can use guest mode or sign in to keep your account and player profiles together.</div>
-    <div id="ssIdentityChoices" class="ssIdentityChoices">
-      <button class="ssPrimary" type="button" onclick="ssContinueGuest()">Continue as Guest</button>
-      <button type="button" onclick="ssShowAuthForm('login')">Login</button>
-      <button type="button" onclick="ssShowAuthForm('register')">Create New Account</button>
-    </div>
-    <form id="ssIdentityForm" class="ssIdentityForm ssHidden" onsubmit="ssSubmitAuth(event)">
-      <input id="ssAuthLogin" class="ssHidden" autocomplete="username" placeholder="Email or username">
-      <input id="ssAuthEmail" class="ssHidden" type="email" autocomplete="email" placeholder="Email address">
-      <input id="ssAuthUsername" class="ssHidden" autocomplete="username" placeholder="Username">
-      <input id="ssAuthPassword" type="password" autocomplete="current-password" placeholder="Password" required minlength="8">
-      <button id="ssAuthSubmit" class="ssIdentitySubmit" type="submit">Login</button>
-      <button class="ssIdentityBack" type="button" onclick="ssShowIdentityChoices()">← Back</button>
-    </form>
-    <p id="ssIdentityError" style="color:#ff9aaa;font-size:12px;margin-top:12px;min-height:16px" role="status"></p>
-  </div>
-</div>
-
-<!-- SupShot profile panel -->
-<div id="ssProfileModal" class="modal hidden ssIdentityModal" role="dialog" aria-modal="true" aria-labelledby="ssProfileHeading">
-  <div class="modalBox ssProfileBox">
-    <div class="ssModalTitle"><h2 id="ssProfileHeading">Your Profile</h2><button type="button" onclick="ssCloseProfile()" aria-label="Close profile">×</button></div>
-    <div class="ssProfileHero">
-      <div class="ssAvatarLarge" id="ssProfileAvatar">👤</div>
-      <div><h3 id="ssProfileName">Guest</h3><p class="muted" id="ssProfileMode">Guest session on this device</p></div>
-    </div>
-    <div class="ssProfileGrid">
-      <div class="ssProfileTile"><small>Account type</small><strong id="ssProfileType">Guest</strong></div>
-      <div class="ssProfileTile"><small>Session</small><strong id="ssProfileSession">Saved on this device</strong></div>
-      <div class="ssProfileTile"><small>Email</small><strong id="ssProfileEmail">Not linked</strong></div>
-    </div>
-    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:20px">
-      <h3>Player Profiles</h3><button class="btn" type="button" onclick="ssCreatePlayer()">＋ Add Player</button>
-    </div>
-    <div id="ssPlayerProfiles" class="ssPlayerList"><p class="muted">Loading profiles...</p></div>
-    <div id="ssClaimArea" class="ssProfileTile ssHidden" style="margin-top:12px">
-      <small>Guest player claim code</small><strong id="ssClaimCode"></strong>
-      <p class="muted" style="margin-top:6px;font-size:12px">Keep this code safe. It can be used to claim this guest player profile from an account.</p>
-    </div>
-    <div class="modalActions" style="justify-content:space-between">
-      <button id="ssUpgradeButton" class="btn" type="button" onclick="ssUpgradeGuest()">Create an Account</button>
-      <button class="btn danger" type="button" onclick="ssSignOut()">Sign out / Reset device</button>
-    </div>
-  </div>
-</div>
+<!-- SupShot identity and player management dialogs -->
+<div id="ssIdentityModal" class="ssModalLayer ssHidden" role="dialog" aria-modal="true"><div class="ssModalCard">
+ <div class="ssModalHead"><h2>🏆 Welcome to SupShot</h2></div><p class="ssHint">Choose how you want to enter the Sports Arena.</p>
+ <div id="ssIdentityChoices" class="ssForm"><button class="ssAction ssPrimary" onclick="ssContinueGuest()">Continue as Guest</button><button class="ssAction" onclick="ssShowAuth('login')">Login</button><button class="ssAction" onclick="ssShowAuth('register')">Create New Account</button></div>
+ <form id="ssAuthForm" class="ssForm ssHidden"><label id="ssLoginLabel">Email or username</label><input id="ssLogin" autocomplete="username"><div id="ssRegisterFields" class="ssHidden"><label>Email</label><input id="ssEmail" type="email" autocomplete="email"><label>Username</label><input id="ssUsername" autocomplete="username"></div><label>Password</label><input id="ssPassword" type="password" minlength="10" autocomplete="current-password" required><button id="ssAuthSubmit" class="ssAction ssPrimary">Login</button><button type="button" class="ssAction" onclick="ssBackIdentity()">← Back</button></form><p id="ssAuthError" class="ssHint"></p>
+</div></div>
+<div id="ssProfileModal" class="ssModalLayer ssHidden" role="dialog" aria-modal="true"><div class="ssModalCard">
+ <div class="ssModalHead"><h2>Your SupShot Profile</h2><button class="ssModalClose" onclick="ssClose('ssProfileModal')">×</button></div><h3 id="ssProfileName">Guest</h3><p id="ssProfileMeta" class="ssHint">Guest session on this device</p><div id="ssProfilePlayers"></div><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:16px"><button class="ssAction ssPrimary" onclick="ssOpenAddPlayer()">＋ Add Player</button><button class="ssAction" onclick="ssUpgradeGuest()">Create Account</button><button class="ssAction" onclick="ssLogout()">Sign out</button></div>
+</div></div>
+<div id="ssAddPlayerModal" class="ssModalLayer ssHidden" role="dialog" aria-modal="true"><div class="ssModalCard">
+ <div class="ssModalHead"><h2>Create Player Profile</h2><button class="ssModalClose" onclick="ssClose('ssAddPlayerModal')">×</button></div><form id="ssAddPlayerForm" class="ssForm"><label>Player name</label><input id="ssNewPlayerName" maxlength="40" minlength="2" required placeholder="e.g. Devesh Goswami"><label>Choose your unique Player ID</label><input id="ssNewPlayerId" maxlength="20" minlength="3" required placeholder="e.g. DEVESH10" autocapitalize="characters"><p id="ssPlayerIdStatus" class="ssHint">3–20 letters, numbers or underscores. ID is case-insensitive.</p><button class="ssAction ssPrimary" type="submit">Create Player Profile</button></form>
+</div></div>
+<div id="ssPublicPlayerModal" class="ssModalLayer ssHidden" role="dialog" aria-modal="true"><div class="ssModalCard"><div class="ssModalHead"><h2 id="ssPublicPlayerName">Player</h2><button class="ssModalClose" onclick="ssClose('ssPublicPlayerModal')">×</button></div><div id="ssPublicPlayerDetails"></div></div></div>
+<div id="ssMatchRosterModal" class="ssModalLayer ssHidden" role="dialog" aria-modal="true"><div class="ssModalCard wide">
+ <div class="ssModalHead"><h2>👥 Match Players & Teams</h2><button class="ssModalClose" onclick="ssClose('ssMatchRosterModal')">×</button></div><p class="ssHint">Choose registered SupShot profiles or add manual players. Manual players appear on this match only; their career statistics are not tracked.</p>
+ <div class="ssForm"><label>Match title</label><input id="ssMatchTitle" maxlength="80" value="Friendly match"><label>Search registered players by name or Player ID</label><input id="ssRosterSearch" placeholder="Type at least 2 characters"><div id="ssRosterSearchResults"></div></div>
+ <div class="ssRosterColumns" style="margin-top:14px"><div class="ssRosterTeam"><h3>Team A</h3><div id="ssTeamAList"></div><div class="ssForm" style="margin-top:10px"><input id="ssManualA" placeholder="Manual player name"><button class="ssAction" onclick="ssAddManual('A')" type="button">＋ Add manual player</button></div></div><div class="ssRosterTeam"><h3>Team B</h3><div id="ssTeamBList"></div><div class="ssForm" style="margin-top:10px"><input id="ssManualB" placeholder="Manual player name"><button class="ssAction" onclick="ssAddManual('B')" type="button">＋ Add manual player</button></div></div></div>
+ <p id="ssRosterStatus" class="ssHint"></p><button class="ssAction ssPrimary" style="width:100%;margin-top:12px" onclick="ssSaveMatchRoster()">Create Match & Save Player Roster</button>
+</div></div>
 
 <script>
 
@@ -2093,219 +2041,37 @@ function closeAbout(){ $("aboutModal")?.classList.add("hidden"); }
 <script src="/public/profile-api.js" defer></script>
 
 <script>
-/* ===== SupShot identity and profile controller ===== */
+/* SupShot identity, searchable player IDs and persistent match rosters */
 (() => {
-  "use strict";
-  const SS_KEY = "supshot_identity_v1";
-  let ssAuthMode = "login";
-  let ssCurrent = null;
-  let ssMe = null;
-
-  const ssEl = id => document.getElementById(id);
-  const ssRead = () => { try { return JSON.parse(localStorage.getItem(SS_KEY) || "null"); } catch (_) { return null; } };
-  const ssWrite = value => { localStorage.setItem(SS_KEY, JSON.stringify(value)); ssCurrent = value; };
-  const ssApi = () => window.SupShotProfiles;
-  const ssMessage = message => { const el=ssEl("ssIdentityError"); if(el) el.textContent=message || ""; };
-
-  window.ssFilterSports = value => {
-    const q = String(value || "").trim().toLowerCase();
-    document.querySelectorAll("#sportsHub .sportCard").forEach(card => {
-      card.style.display = card.textContent.toLowerCase().includes(q) ? "" : "none";
-    });
-  };
-
-  window.ssShowIdentityChoices = () => {
-    ssEl("ssIdentityChoices").classList.remove("ssHidden");
-    ssEl("ssIdentityForm").classList.add("ssHidden");
-    ssMessage("");
-  };
-
-  window.ssShowAuthForm = mode => {
-    ssAuthMode = mode;
-    ssEl("ssIdentityChoices").classList.add("ssHidden");
-    ssEl("ssIdentityForm").classList.remove("ssHidden");
-    const login = mode === "login";
-    ssEl("ssAuthLogin").classList.toggle("ssHidden", !login);
-    ssEl("ssAuthEmail").classList.toggle("ssHidden", login);
-    ssEl("ssAuthUsername").classList.toggle("ssHidden", login);
-    ssEl("ssAuthPassword").value = "";
-    ssEl("ssAuthPassword").autocomplete = login ? "current-password" : "new-password";
-    ssEl("ssAuthSubmit").textContent = login ? "Login" : "Create Account";
-    ssMessage("");
-  };
-
-  window.ssContinueGuest = () => {
-    const guest = ssRead();
-    if (guest && guest.mode === "guest") {
-      ssCurrent = guest;
-    } else {
-      ssCurrent = { mode:"guest", guestId:"G-" + (window.crypto?.randomUUID?.() || Date.now().toString(36)), displayName:"Guest Player", createdAt:new Date().toISOString() };
-      ssWrite(ssCurrent);
-    }
-    ssEl("ssIdentityModal").classList.add("hidden");
-    ssUpdateProfileButton();
-  };
-
-  window.ssSubmitAuth = async event => {
-    event.preventDefault();
-    const api = ssApi();
-    if (!api) { ssMessage("Account service is still loading. Please try again."); return; }
-    const button = ssEl("ssAuthSubmit");
-    button.disabled = true;
-    ssMessage("");
-    try {
-      let result;
-      if (ssAuthMode === "login") {
-        result = await api.login(ssEl("ssAuthLogin").value.trim(), ssEl("ssAuthPassword").value);
-      } else {
-        result = await api.register(ssEl("ssAuthEmail").value.trim(), ssEl("ssAuthUsername").value.trim(), ssEl("ssAuthPassword").value);
-      }
-      const previousSession = ssRead();
-      if (ssAuthMode === "register" && previousSession?.mode === "guest" && previousSession.claimCode) {
-        await api.claimPlayer(previousSession.claimCode);
-      }
-      const me = await api.me();
-      ssMe = me;
-      const user = me.user || result.user || {};
-      ssWrite({mode:"account", userId:user.id || user.userId || null, username:user.username || ssEl("ssAuthUsername").value.trim(), email:user.email || ssEl("ssAuthEmail").value.trim(), savedAt:Date.now()});
-      ssEl("ssIdentityModal").classList.add("hidden");
-      ssUpdateProfileButton();
-    } catch (error) {
-      ssMessage(error.message || "Could not complete account request.");
-    } finally {
-      button.disabled = false;
-    }
-  };
-
-  async function ssLoadMe() {
-    if (!ssApi()) return null;
-    try { ssMe = await ssApi().me(); return ssMe; }
-    catch (_) { return null; }
-  }
-
-  function ssUpdateProfileButton() {
-    const button=ssEl("ssProfileButton");
-    if (!button) return;
-    const name=ssCurrent?.username || ssCurrent?.displayName || "Profile";
-    button.textContent = (name.charAt(0) || "👤").toUpperCase();
-    button.title = name;
-  }
-
-  window.ssOpenProfile = async () => {
-    const saved=ssRead();
-    if (!saved) { ssEl("ssIdentityModal").classList.remove("hidden"); return; }
-    ssCurrent=saved;
-    ssEl("ssProfileModal").classList.remove("hidden");
-    ssEl("ssProfileName").textContent=saved.username || saved.displayName || "Guest Player";
-    ssEl("ssProfileMode").textContent=saved.mode==="account" ? "SupShot account" : "Guest session on this device";
-    ssEl("ssProfileType").textContent=saved.mode==="account" ? "Registered account" : "Guest";
-    ssEl("ssProfileSession").textContent=saved.mode==="account" ? "Signed in" : "Saved on this device";
-    ssEl("ssProfileEmail").textContent=saved.email || "Not linked";
-    ssEl("ssUpgradeButton").classList.toggle("ssHidden", saved.mode!=="guest");
-    const claimArea=ssEl("ssClaimArea");
-    if(saved.claimCode){ claimArea.classList.remove("ssHidden"); ssEl("ssClaimCode").textContent=saved.claimCode; }
-    else claimArea.classList.add("ssHidden");
-    await ssRenderPlayers();
-  };
-
-  window.ssCloseProfile = () => ssEl("ssProfileModal").classList.add("hidden");
-
-  async function ssRenderPlayers() {
-    const wrap=ssEl("ssPlayerProfiles");
-    if (ssCurrent?.mode==="account") {
-      const me=await ssLoadMe();
-      if (!me) { wrap.innerHTML='<p class="muted">Could not load account profiles. Please sign in again.</p>'; return; }
-      const user=me.user || {};
-      ssEl("ssProfileName").textContent=user.username || ssCurrent.username || "SupShot User";
-      ssEl("ssProfileAvatar").textContent=(user.username || "U").charAt(0).toUpperCase();
-      const profiles=me.playerProfiles || me.profiles || me.players || [];
-      wrap.replaceChildren();
-      if (!profiles.length) { wrap.innerHTML='<p class="muted">No player profiles yet. Use Add Player to create one.</p>'; return; }
-      profiles.forEach(profile => {
-        const item=document.createElement("div"); item.className="ssPlayerItem";
-        const info=document.createElement("div");
-        const name=document.createElement("strong"); name.textContent=profile.display_name || profile.displayName || profile.name || "Player";
-        const id=document.createElement("small"); id.className="muted"; id.textContent=profile.public_id || profile.publicId || "";
-        info.append(name,id); item.append(info);
-        const open=document.createElement("button"); open.type="button"; open.textContent="View stats";
-        open.addEventListener("click",()=>ssViewPlayerStats(id.textContent));
-        item.append(open); wrap.append(item);
-      });
-    } else {
-      ssEl("ssProfileAvatar").textContent="G";
-      wrap.innerHTML='<p class="muted">Guest mode keeps this device session locally. Add a guest player profile to generate a claim code. Account-based match verification requires signing in.</p>';
-      if (ssCurrent?.guestPlayer) {
-        const item=document.createElement("div"); item.className="ssPlayerItem";
-        const info=document.createElement("div"); const name=document.createElement("strong");
-        name.textContent=ssCurrent.guestPlayer.displayName || "Guest Player";
-        const id=document.createElement("small"); id.className="muted"; id.textContent=ssCurrent.guestPlayer.publicId || "";
-        info.append(name,id); item.append(info); wrap.append(item);
-      }
-    }
-  }
-
-  window.ssCreatePlayer = async () => {
-    const displayName=prompt("Enter player display name:");
-    if (!displayName || !displayName.trim()) return;
-    try {
-      let result;
-      if (ssCurrent?.mode==="account") result=await ssApi().createPlayer(displayName.trim());
-      else result=await ssApi().createGuestPlayer(displayName.trim());
-      const player=result.player || result.data?.player || result;
-      if (ssCurrent?.mode==="guest") {
-        ssCurrent.guestPlayer={displayName:player.displayName || displayName.trim(), publicId:player.publicId || player.public_id || ""};
-        if (result.claimCode) ssCurrent.claimCode=result.claimCode;
-        ssWrite(ssCurrent);
-      }
-      await ssRenderPlayers();
-      if (result.claimCode) { ssEl("ssClaimArea").classList.remove("ssHidden"); ssEl("ssClaimCode").textContent=result.claimCode; }
-    } catch(error) { alert(error.message || "Could not create player profile."); }
-  };
-
-  async function ssViewPlayerStats(publicId) {
-    if (!publicId) return;
-    try {
-      const result=await ssApi().getPlayer(publicId);
-      const stats=result.careerStats || result.player?.careerStats || {};
-      const lines=Object.entries(stats).map(([sport,value]) => `${sport}: ${JSON.stringify(value)}`).join("\n");
-      alert(`${publicId}\n\n${lines || "No verified career statistics yet."}`);
-    } catch(error) { alert(error.message || "Could not load player statistics."); }
-  }
-
-  window.ssUpgradeGuest = () => { window.ssCloseProfile(); ssEl("ssIdentityModal").classList.remove("hidden"); ssShowAuthForm("register"); };
-
-  window.ssSignOut = async () => {
-    if (!confirm("Sign out and clear this device's saved SupShot session?")) return;
-    try { if (ssCurrent?.mode==="account" && ssApi()) await ssApi().logout(); } catch (_) {}
-    localStorage.removeItem(SS_KEY);
-    ssCurrent=null; ssMe=null;
-    ssCloseProfile();
-    ssShowIdentityChoices();
-    ssEl("ssIdentityModal").classList.remove("hidden");
-    ssUpdateProfileButton();
-  };
-
-  async function ssBootIdentity() {
-    const saved=ssRead();
-    if (saved?.mode==="guest") {
-      ssCurrent=saved;
-      ssUpdateProfileButton();
-      return;
-    }
-    if (saved?.mode==="account") {
-      ssCurrent=saved;
-      const me=await ssLoadMe();
-      if (me) { ssUpdateProfileButton(); return; }
-      localStorage.removeItem(SS_KEY);
-      ssCurrent=null;
-    }
-    ssUpdateProfileButton();
-    // Wait until the existing five-second splash has faded before showing the first-visit choice.
-    setTimeout(() => ssEl("ssIdentityModal")?.classList.remove("hidden"), 5150);
-  }
-
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", ssBootIdentity);
-  else ssBootIdentity();
+ const KEY='supshot_identity_v2'; let authMode='login', currentSport='cricket', rosterA=[], rosterB=[], searchTimer=null, lastIdCheck='';
+ const $=id=>document.getElementById(id), api=()=>window.SupShotProfiles;
+ const read=()=>{try{return JSON.parse(localStorage.getItem(KEY)||'null')}catch{return null}};
+ const save=x=>{localStorage.setItem(KEY,JSON.stringify(x));};
+ const msg=(id,t,cls='ssHint')=>{const e=$(id);if(e){e.className=cls;e.textContent=t||''}};
+ window.ssClose=id=>$(id)?.classList.add('ssHidden');
+ function show(id){$(id)?.classList.remove('ssHidden')}
+ window.ssContinueGuest=()=>{let x=read();if(!x||x.mode!=='guest'){x={mode:'guest',guestId:'G-'+(crypto.randomUUID?.()||Date.now()),displayName:'Guest'};save(x)}ssClose('ssIdentityModal');updateAvatar()};
+ window.ssShowAuth=mode=>{authMode=mode;$('ssIdentityChoices').classList.add('ssHidden');$('ssAuthForm').classList.remove('ssHidden');$('ssRegisterFields').classList.toggle('ssHidden',mode!=='register');$('ssLoginLabel').classList.toggle('ssHidden',mode==='register');$('ssLogin').classList.toggle('ssHidden',mode==='register');$('ssAuthSubmit').textContent=mode==='login'?'Login':'Create Account';$('ssPassword').autocomplete=mode==='login'?'current-password':'new-password';msg('ssAuthError','')};
+ window.ssBackIdentity=()=>{$('ssIdentityChoices').classList.remove('ssHidden');$('ssAuthForm').classList.add('ssHidden');msg('ssAuthError','')};
+ $('ssAuthForm').addEventListener('submit',async e=>{e.preventDefault();const b=$('ssAuthSubmit');b.disabled=true;try{if(!api())throw Error('Account API script not loaded');let result=authMode==='login'?await api().login($('ssLogin').value.trim(),$('ssPassword').value):await api().register($('ssEmail').value.trim(),$('ssUsername').value.trim(),$('ssPassword').value);const user=result.user||{};save({mode:'account',userId:user.id,username:user.username,email:user.email});ssClose('ssIdentityModal');updateAvatar()}catch(err){msg('ssAuthError',err.message,'ssBad')}finally{b.disabled=false}});
+ function updateAvatar(){const x=read();$('ssProfileButton').textContent=(x?.username||x?.displayName||'👤').slice(0,1).toUpperCase()}
+ window.ssOpenProfile=async()=>{const x=read();if(!x){show('ssIdentityModal');return} $('ssProfileName').textContent=x.username||x.displayName||'Guest';$('ssProfileMeta').textContent=x.mode==='account'?(x.email||'SupShot account'):'Guest session saved on this device';$('ssProfilePlayers').innerHTML='<p class="ssHint">Loading player profiles…</p>';show('ssProfileModal');if(x.mode==='account'){try{const data=await api().me();const players=data.players||[];$('ssProfilePlayers').replaceChildren();if(!players.length)$('ssProfilePlayers').innerHTML='<p class="ssHint">No player profiles yet.</p>';players.forEach(p=>{const row=document.createElement('div');row.className='ssPlayerRow';const info=document.createElement('div');const name=document.createElement('b');name.textContent=p.display_name;const id=document.createElement('div');id.className='ssMuted';id.textContent=p.public_id;info.append(name,id);const btn=document.createElement('button');btn.className='ssAction';btn.textContent='View';btn.onclick=()=>ssOpenPublicPlayer(p.public_id);row.append(info,btn);$('ssProfilePlayers').append(row)})}catch(err){$('ssProfilePlayers').textContent=err.message}}else{$('ssProfilePlayers').innerHTML='<p class="ssHint">Guest mode is saved on this device. Create an account to create searchable player profiles and save match rosters online. You can still use the scorers locally.</p>';$('ssProfilePlayers').append(Object.assign(document.createElement('p'),{className:'ssHint',textContent:'Guest player profile creation and cloud match saving require account sign-in.'}))}};
+ window.ssOpenAddPlayer=()=>{if(read()?.mode!=='account'){alert('Create an account or log in to create a searchable player profile.');return}ssClose('ssProfileModal');$('ssNewPlayerName').value='';$('ssNewPlayerId').value='';msg('ssPlayerIdStatus','3–20 letters, numbers or underscores. ID is case-insensitive.');show('ssAddPlayerModal')};
+ $('ssNewPlayerId').addEventListener('input',()=>{const id=$('ssNewPlayerId').value.trim().toUpperCase();$('ssNewPlayerId').value=id;lastIdCheck='';if(!/^[A-Z0-9_]{3,20}$/.test(id)){msg('ssPlayerIdStatus','Use 3–20 letters, numbers or underscores.','ssBad');return}msg('ssPlayerIdStatus','Checking availability…');clearTimeout(searchTimer);searchTimer=setTimeout(async()=>{try{const r=await api().checkPlayerId(id);lastIdCheck=id;msg('ssPlayerIdStatus',r.available?'✓ This Player ID is available':'✕ This Player ID is already taken',r.available?'ssOk':'ssBad')}catch(err){msg('ssPlayerIdStatus',err.message,'ssBad')}},350)});
+ $('ssAddPlayerForm').addEventListener('submit',async e=>{e.preventDefault();if(read()?.mode!=='account')return;const name=$('ssNewPlayerName').value.trim(),id=$('ssNewPlayerId').value.trim().toUpperCase();try{if(lastIdCheck!==id){const check=await api().checkPlayerId(id);if(!check.available)throw Error('That Player ID is already taken. Choose another.')}await api().createPlayer(name,id);ssClose('ssAddPlayerModal');await ssOpenProfile()}catch(err){msg('ssPlayerIdStatus',err.message,'ssBad')}});
+ window.ssOpenPublicPlayer=async id=>{try{const r=await api().getPlayer(id);$('ssPublicPlayerName').textContent=r.player.displayName;$('ssPublicPlayerDetails').innerHTML='';const idp=document.createElement('p');idp.className='ssHint';idp.textContent='Player ID: '+r.player.publicId;$('ssPublicPlayerDetails').append(idp);const stats=document.createElement('pre');stats.style.whiteSpace='pre-wrap';stats.textContent=JSON.stringify(r.careerStats||{},null,2);$('ssPublicPlayerDetails').append(stats);show('ssPublicPlayerModal')}catch(err){alert(err.message)}};
+ async function searchPlayers(q,target){if(q.length<2){target.innerHTML='';return}try{const r=await api().searchPlayers(q);target.innerHTML='';r.players.forEach(p=>{const row=document.createElement('div');row.className='ssSearchResult';const a=document.createElement('span');a.textContent=p.displayName;const b=document.createElement('small');b.textContent=p.publicId;row.append(a,b);row.onclick=()=>ssOpenPublicPlayer(p.publicId);target.append(row)});if(!r.players.length)target.textContent='No players found'}catch(e){target.textContent=e.message}}
+ $('ssGlobalSearch').addEventListener('input',e=>{clearTimeout(searchTimer);searchTimer=setTimeout(()=>searchPlayers(e.target.value.trim(),$('ssGlobalSearchResults')),250);$('ssGlobalSearchResults').classList.remove('ssHidden')});document.addEventListener('click',e=>{if(!$('ssGlobalSearch').contains(e.target)&&!$('ssGlobalSearchResults').contains(e.target))$('ssGlobalSearchResults').classList.add('ssHidden')});
+ window.ssUpgradeGuest=()=>{ssClose('ssProfileModal');show('ssIdentityModal');ssShowAuth('register')};
+ window.ssLogout=async()=>{if(!confirm('Sign out from this device?'))return;try{if(read()?.mode==='account')await api().logout()}catch{}localStorage.removeItem(KEY);location.reload()};
+ window.ssOpenMatchRoster=sport=>{if(read()?.mode!=='account'){alert('Online match roster save karne ke liye pehle Login/Create Account karein. Guest mode mein scorers locally use kar sakte hain.');show('ssIdentityModal');return}currentSport=sport;rosterA=[];rosterB=[];$('ssTeamAList').innerHTML='';$('ssTeamBList').innerHTML='';$('ssRosterSearch').value='';$('ssRosterSearchResults').innerHTML='';$('ssRosterStatus').textContent='Add at least one player to each team.';show('ssMatchRosterModal')};
+ $('ssRosterSearch').addEventListener('input',e=>{clearTimeout(searchTimer);searchTimer=setTimeout(async()=>{const q=e.target.value.trim(),target=$('ssRosterSearchResults');if(q.length<2){target.innerHTML='';return}try{const r=await api().searchPlayers(q);target.innerHTML='';r.players.forEach(p=>{const row=document.createElement('div');row.className='ssPlayerRow';const info=document.createElement('div');info.textContent=p.displayName+' · '+p.publicId;const sel=document.createElement('select');sel.innerHTML='<option value="A">Team A</option><option value="B">Team B</option>';const btn=document.createElement('button');btn.className='ssAction';btn.textContent='Add';btn.onclick=()=>addProfile(p,sel.value);row.append(info,sel,btn);target.append(row)})}catch(err){target.textContent=err.message}},250)});
+ function renderTeam(team){const list=team==='A'?rosterA:rosterB,el=$(team==='A'?'ssTeamAList':'ssTeamBList');el.innerHTML='';list.forEach((p,i)=>{const row=document.createElement('div');row.className='ssRosterRow';const name=document.createElement('span');name.textContent=p.displayName+(p.type==='manual'?' · Manual':' · '+p.publicId);const kind=document.createElement('small');kind.className='ssMuted';kind.textContent=p.type==='manual'?'Not tracked':'Profile';const del=document.createElement('button');del.className='ssAction';del.textContent='Remove';del.onclick=()=>{list.splice(i,1);renderTeam(team)};row.append(name,kind,del);el.append(row)})}
+ function addProfile(p,team){if(rosterA.concat(rosterB).some(x=>x.playerId===p.id||x.publicId===p.publicId)){msg('ssRosterStatus','This player is already in the match.','ssBad');return}const item={type:'profile',playerId:p.id,publicId:p.publicId,displayName:p.displayName};(team==='A'?rosterA:rosterB).push(item);renderTeam(team)}
+ window.ssAddManual=team=>{const input=$(team==='A'?'ssManualA':'ssManualB'),name=input.value.trim();if(name.length<2||name.length>40){msg('ssRosterStatus','Manual player name must be 2–40 characters.','ssBad');return}if(rosterA.concat(rosterB).some(x=>x.displayName.toLowerCase()===name.toLowerCase())){msg('ssRosterStatus','This player is already in the match.','ssBad');return}(team==='A'?rosterA:rosterB).push({type:'manual',manualName:name,displayName:name});input.value='';renderTeam(team)};
+ window.ssSaveMatchRoster=async()=>{if(!rosterA.length||!rosterB.length){msg('ssRosterStatus','Add at least one player to both teams.','ssBad');return}const participants=[...rosterA.map(p=>({...p,teamKey:'A'})),...rosterB.map(p=>({...p,teamKey:'B'}))].map(p=>p.type==='manual'?{type:'manual',manualName:p.manualName,teamKey:p.teamKey,stats:{}}:{playerId:p.playerId,teamKey:p.teamKey,stats:{}});try{const r=await api().createMatch({sport:currentSport,title:$('ssMatchTitle').value.trim()||'Friendly match',participants});msg('ssRosterStatus','Match roster saved! Match code: '+r.match.code,'ssOk');$('ssRosterStatus').dataset.matchCode=r.match.code}catch(err){msg('ssRosterStatus',err.message,'ssBad')}};
+ async function boot(){const x=read();if(x?.mode==='account'){try{await api().me();updateAvatar();return}catch{localStorage.removeItem(KEY)}}if(x?.mode==='guest'){updateAvatar();return}setTimeout(()=>show('ssIdentityModal'),5200)}
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot);else boot();
 })();
 </script>
 

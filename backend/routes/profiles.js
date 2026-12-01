@@ -111,6 +111,14 @@ function validDisplayName(value) {
     return typeof value === "string" && value.trim().length >= 2 && value.trim().length <= 40;
 }
 
+function normalizePlayerId(value) {
+    return String(value || "").trim().toUpperCase();
+}
+
+function validPlayerId(value) {
+    return /^[A-Z0-9_]{3,20}$/.test(value);
+}
+
 function cleanStats(sport, input) {
     if (!input || typeof input !== "object" || Array.isArray(input)) {
         throw new Error("Each participant must have a valid stats object");
@@ -237,16 +245,53 @@ router.get("/me", requireAuth, async (req, res) => {
     }
 });
 
+// Check whether a player-chosen public ID is available.
+router.get("/players/check-id", async (req, res) => {
+    try {
+        const playerId = normalizePlayerId(req.query.playerId);
+        if (!validPlayerId(playerId)) return res.status(400).json({ success: false, available: false, error: "Use 3–20 letters, numbers or underscores" });
+        const found = await getDb(req).execute({
+            sql: "SELECT 1 FROM player_profiles WHERE UPPER(public_id) = ? LIMIT 1", args: [playerId]
+        });
+        res.json({ success: true, playerId, available: found.rows.length === 0 });
+    } catch (error) {
+        console.error("Player ID check error:", error.message);
+        res.status(500).json({ success: false, error: "Could not check Player ID" });
+    }
+});
+
+// Public player search by display name or unique Player ID. Internal manual entries are excluded.
+router.get("/players/search", async (req, res) => {
+    try {
+        const q = String(req.query.q || "").trim();
+        if (q.length < 2) return res.json({ success: true, players: [] });
+        const like = `%${q.replace(/[\\%_]/g, "\\$&")}%`;
+        const found = await getDb(req).execute({
+            sql: `SELECT public_id, display_name, is_claimed FROM player_profiles
+                  WHERE public_id NOT LIKE 'MAN-%' AND (display_name LIKE ? ESCAPE '\\' OR public_id LIKE ? ESCAPE '\\')
+                  ORDER BY CASE WHEN UPPER(public_id) = UPPER(?) THEN 0 ELSE 1 END, display_name LIMIT 20`,
+            args: [like, like, q]
+        });
+        res.json({ success: true, players: found.rows.map(row => ({ publicId: row.public_id, displayName: row.display_name, isClaimed: Boolean(row.is_claimed) })) });
+    } catch (error) {
+        console.error("Player search error:", error.message);
+        res.status(500).json({ success: false, error: "Could not search players" });
+    }
+});
+
 router.post("/players", requireAuth, async (req, res) => {
     try {
         const db = getDb(req);
         const displayName = String(req.body.displayName || "").trim();
+        const publicId = normalizePlayerId(req.body.playerId);
         if (!validDisplayName(displayName)) {
             return res.status(400).json({ success: false, error: "Player name must be 2–40 characters" });
         }
+        if (!validPlayerId(publicId)) {
+            return res.status(400).json({ success: false, error: "Player ID must be 3–20 letters, numbers or underscores" });
+        }
 
         const id = uid();
-        const publicId = `SS-${randomCode(6)}`;
         await db.execute({
             sql: `INSERT INTO player_profiles
                   (id, public_id, display_name, owner_user_id, is_claimed, created_by_user_id)
@@ -256,6 +301,7 @@ router.post("/players", requireAuth, async (req, res) => {
         await writeAudit(db, req.user.id, "player", id, "created");
         res.status(201).json({ success: true, player: { id, publicId, displayName, isClaimed: true } });
     } catch (error) {
+        if (/UNIQUE/i.test(String(error))) return res.status(409).json({ success: false, error: "That Player ID is already taken. Choose another one." });
         console.error("Player creation error:", error.message);
         res.status(500).json({ success: false, error: "Could not create player profile" });
     }
@@ -266,12 +312,15 @@ router.post("/players/guest", requireAuth, async (req, res) => {
     try {
         const db = getDb(req);
         const displayName = String(req.body.displayName || "").trim();
+        const publicId = normalizePlayerId(req.body.playerId);
         if (!validDisplayName(displayName)) {
             return res.status(400).json({ success: false, error: "Player name must be 2–40 characters" });
         }
+        if (!validPlayerId(publicId)) {
+            return res.status(400).json({ success: false, error: "Player ID must be 3–20 letters, numbers or underscores" });
+        }
 
         const id = uid();
-        const publicId = `SS-${randomCode(6)}`;
         const claimCode = randomCode(8);
         await db.execute({
             sql: `INSERT INTO player_profiles
@@ -292,6 +341,7 @@ router.post("/players/guest", requireAuth, async (req, res) => {
             claimCode
         });
     } catch (error) {
+        if (/UNIQUE/i.test(String(error))) return res.status(409).json({ success: false, error: "That Player ID is already taken. Choose another one." });
         console.error("Guest player creation error:", error.message);
         res.status(500).json({ success: false, error: "Could not create guest player" });
     }
@@ -353,6 +403,7 @@ router.get("/players/:publicId", async (req, res) => {
         if (!found.rows.length) return res.status(404).json({ success: false, error: "Player not found" });
 
         const player = found.rows[0];
+        if (String(player.public_id).startsWith("MAN-")) return res.status(404).json({ success: false, error: "Manual match-only players do not have career profiles" });
         const matchRows = await db.execute({
             sql: `SELECT m.public_code, m.sport, m.title, m.status, m.completed_at,
                          mp.team_key, mp.stats_json
@@ -418,26 +469,29 @@ router.post("/matches", requireAuth, async (req, res) => {
         const seenPlayers = new Set();
         const cleanedParticipants = [];
         for (const participant of participants) {
-            if (!participant || typeof participant.playerId !== "string" || !validDisplayName(String(participant.teamKey || ""))) {
-                return res.status(400).json({ success: false, error: "Each participant needs a valid playerId and teamKey" });
+            if (!participant || !validDisplayName(String(participant.teamKey || ""))) {
+                return res.status(400).json({ success: false, error: "Each participant needs a valid teamKey" });
             }
-            if (seenPlayers.has(participant.playerId)) {
-                return res.status(400).json({ success: false, error: "A player cannot appear twice in the same match" });
+            let playerId = typeof participant.playerId === "string" ? participant.playerId : "";
+            let isManual = false;
+            if (participant.type === "manual" || (!playerId && participant.manualName)) {
+                const manualName = String(participant.manualName || "").trim();
+                if (!validDisplayName(manualName)) return res.status(400).json({ success: false, error: "Manual player name must be 2–40 characters" });
+                playerId = uid();
+                const internalPublicId = `MAN-${randomCode(8)}`;
+                await db.execute({
+                    sql: `INSERT INTO player_profiles (id, public_id, display_name, owner_user_id, is_claimed, created_by_user_id) VALUES (?, ?, ?, NULL, 0, ?)`,
+                    args: [playerId, internalPublicId, manualName, req.user.id]
+                });
+                isManual = true;
+            } else {
+                if (!playerId) return res.status(400).json({ success: false, error: "Choose a saved player or enter a manual name" });
+                const playerExists = await db.execute({ sql: "SELECT id FROM player_profiles WHERE id = ? AND public_id NOT LIKE 'MAN-%'", args: [playerId] });
+                if (!playerExists.rows.length) return res.status(400).json({ success: false, error: "Unknown player in match roster" });
             }
-            seenPlayers.add(participant.playerId);
-            const playerExists = await db.execute({
-                sql: "SELECT id FROM player_profiles WHERE id = ?",
-                args: [participant.playerId]
-            });
-            if (!playerExists.rows.length) {
-                return res.status(400).json({ success: false, error: "Unknown player in match roster" });
-            }
-            cleanedParticipants.push({
-                id: uid(),
-                playerId: participant.playerId,
-                teamKey: String(participant.teamKey).trim(),
-                stats: cleanStats(sport, participant.stats || {})
-            });
+            if (seenPlayers.has(playerId)) return res.status(400).json({ success: false, error: "A player cannot appear twice in the same match" });
+            seenPlayers.add(playerId);
+            cleanedParticipants.push({ id: uid(), playerId, teamKey: String(participant.teamKey).trim(), stats: isManual ? {} : cleanStats(sport, participant.stats || {}) });
         }
 
         const matchId = uid();
@@ -581,8 +635,9 @@ router.get("/matches/:code", async (req, res) => {
                 result: match.result_json ? JSON.parse(match.result_json) : null
             },
             participants: participants.rows.map(player => ({
-                publicId: player.public_id,
+                publicId: player.public_id.startsWith("MAN-") ? null : player.public_id,
                 displayName: player.display_name,
+                isManual: player.public_id.startsWith("MAN-"),
                 team: player.team_key,
                 stats: JSON.parse(player.stats_json || "{}")
             }))
