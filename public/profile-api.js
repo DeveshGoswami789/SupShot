@@ -30,13 +30,11 @@
         }),
         logout: () => request("/api/auth/logout", { method: "POST", body: "{}" }),
         me: () => request("/api/me"),
-        checkPlayerId: playerId => request(`/api/players/check-id?playerId=${encodeURIComponent(playerId)}`),
-        searchPlayers: q => request(`/api/players/search?q=${encodeURIComponent(q)}`),
-        createPlayer: (displayName, playerId) => request("/api/players", {
-            method: "POST", body: JSON.stringify({ displayName, playerId })
+        createPlayer: displayName => request("/api/players", {
+            method: "POST", body: JSON.stringify({ displayName })
         }),
-        createGuestPlayer: (displayName, playerId) => request("/api/players/guest", {
-            method: "POST", body: JSON.stringify({ displayName, playerId })
+        createGuestPlayer: displayName => request("/api/players/guest", {
+            method: "POST", body: JSON.stringify({ displayName })
         }),
         claimPlayer: claimCode => request("/api/players/claim", {
             method: "POST", body: JSON.stringify({ claimCode })
