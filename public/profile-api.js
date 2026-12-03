@@ -4,10 +4,11 @@
 */
 (() => {
     "use strict";
+const API_BASE_URL = "https://supshot-backend.onrender.com";
 
     const request = async (url, options = {}) => {
-        const response = await fetch(url, {
-            credentials: "same-origin",
+       const response = await fetch(`${API_BASE_URL}${url}`, {
+    credentials: "include",
             ...options,
             headers: {
                 "Content-Type": "application/json",

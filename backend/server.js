@@ -14,7 +14,10 @@ const testRoutes = require("./routes/test");
 const profileRoutes = require("./routes/profiles");
 
 app.disable("x-powered-by");
-app.use(cors());
+app.use(cors({
+    origin: "https://sports-scorer.onrender.com",
+    credentials: true
+}));
 app.use(express.json({ limit: "200kb" }));
 
 // Shared database handle. Routes access it through req.app.locals.db.
