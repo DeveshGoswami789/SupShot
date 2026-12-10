@@ -1,6 +1,8 @@
 const express = require("express");
 const crypto = require("node:crypto");
+const { OAuth2Client } = require("google-auth-library");
 const router = express.Router();
+const googleClient = new OAuth2Client();
 
 const SESSION_DAYS = 14;
 const SPORT_STATS = {
@@ -87,7 +89,10 @@ async function requireAuth(req, res, next) {
 
         const db = getDb(req);
         const result = await db.execute({
-            sql: `SELECT u.id, u.email, u.username
+                sql: `SELECT u.id, u.email, u.username,
+                 u.full_name AS fullName,
+                 u.photo_url AS photoUrl,
+                 u.profile_completed AS profileCompleted
                   FROM sessions s JOIN users u ON u.id = s.user_id
                   WHERE s.token_hash = ? AND s.expires_at > ?`,
             args: [sha256(token), nowIso()]
@@ -138,6 +143,228 @@ async function writeAudit(db, actorId, entityType, entityId, action, details = {
         args: [uid(), actorId || null, entityType, entityId, action, JSON.stringify(details)]
     });
 }
+
+
+
+async function expirePendingMatches(db) {
+    const cutoff = new Date(Date.now() - 10 * 86400000).toISOString();
+    const stale = await db.execute({
+        sql: `SELECT id, public_code FROM matches
+              WHERE status = 'pending_verification'
+                AND completed_at IS NOT NULL AND completed_at <= ?`,
+        args: [cutoff]
+    });
+    for (const match of stale.rows) {
+        const updated = await db.execute({
+            sql: `UPDATE matches SET status = 'disputed'
+                  WHERE id = ? AND status = 'pending_verification'`,
+            args: [match.id]
+        });
+        if (Number(updated.rowsAffected || 0) === 1) {
+            await writeAudit(db, null, 'match', match.id, 'verification_expired', {
+                publicCode: match.public_code,
+                reason: 'No required verification was received within 10 days'
+            });
+        }
+    }
+}
+
+async function finalizeMatchIfReady(db, matchId) {
+    const matchResult = await db.execute({
+        sql: `SELECT id, verifier_user_id, status FROM matches WHERE id = ?`,
+        args: [matchId]
+    });
+    if (!matchResult.rows.length || matchResult.rows[0].status !== 'pending_verification') return 'pending_verification';
+    const match = matchResult.rows[0];
+
+    if (!match.verifier_user_id) return 'provisional';
+
+    const captain = await db.execute({
+        sql: `SELECT decision FROM match_verifications
+              WHERE match_id = ? AND user_id = ? LIMIT 1`,
+        args: [matchId, match.verifier_user_id]
+    });
+    if (!captain.rows.length) return 'pending_verification';
+    if (captain.rows[0].decision === 'dispute') {
+        await db.execute({ sql: `UPDATE matches SET status = 'disputed', verified_at = NULL WHERE id = ?`, args: [matchId] });
+        return 'disputed';
+    }
+
+    const missing = await db.execute({
+        sql: `SELECT p.id
+              FROM match_participants mp
+              JOIN player_profiles p ON p.id = mp.player_id
+              LEFT JOIN match_player_verifications v
+                ON v.match_id = mp.match_id AND v.player_id = p.id
+              WHERE mp.match_id = ? AND p.owner_user_id IS NOT NULL
+                AND (v.id IS NULL OR v.decision <> 'confirm')`,
+        args: [matchId]
+    });
+    if (missing.rows.length) return 'pending_verification';
+
+    await db.execute({
+        sql: `UPDATE matches SET status = 'verified', verified_at = ?
+              WHERE id = ? AND status = 'pending_verification'`,
+        args: [nowIso(), matchId]
+    });
+    return 'verified';
+}
+
+// Login or register using a verified Google ID token.
+router.post("/auth/google", async (req, res) => {
+    try {
+        const db = getDb(req);
+        const credential = String(req.body.credential || "");
+        const clientId = process.env.GOOGLE_CLIENT_ID;
+
+        if (!clientId) {
+            return res.status(503).json({
+                success: false,
+                error: "Google login is not configured"
+            });
+        }
+
+        if (!credential || credential.length > 10000) {
+            return res.status(400).json({
+                success: false,
+                error: "Google credential is missing or invalid"
+            });
+        }
+
+        // Verify the token with Google's public keys and our client ID.
+        const ticket = await googleClient.verifyIdToken({
+            idToken: credential,
+            audience: clientId
+        });
+
+        const payload = ticket.getPayload();
+
+        if (
+            !payload ||
+            !payload.sub ||
+            !payload.email ||
+            payload.email_verified !== true
+        ) {
+            return res.status(401).json({
+                success: false,
+                error: "Google account email could not be verified"
+            });
+        }
+
+        const googleSub = payload.sub;
+        const email = payload.email.trim().toLowerCase();
+        const fullName = String(payload.name || email.split("@")[0]).slice(0, 100);
+        const photoUrl = payload.picture || null;
+
+        // First check whether this Google account already exists.
+        const existingGoogle = await db.execute({
+            sql: `SELECT id, email, username, full_name, photo_url,
+                         profile_completed
+                  FROM users WHERE google_sub = ? LIMIT 1`,
+            args: [googleSub]
+        });
+
+        let user;
+
+        if (existingGoogle.rows.length) {
+            user = existingGoogle.rows[0];
+
+            // Refresh Google details until the user completes their profile.
+            if (!Number(user.profile_completed)) {
+                await db.execute({
+                    sql: `UPDATE users
+                          SET full_name = ?, photo_url = ?
+                          WHERE id = ?`,
+                    args: [fullName, photoUrl, user.id]
+                });
+
+                user.full_name = fullName;
+                user.photo_url = photoUrl;
+            }
+        } else {
+            // Never silently connect Google to an existing password account.
+            const existingEmail = await db.execute({
+                sql: "SELECT id FROM users WHERE email = ? COLLATE NOCASE LIMIT 1",
+                args: [email]
+            });
+
+            if (existingEmail.rows.length) {
+                return res.status(409).json({
+                    success: false,
+                    error: "An account already uses this email. Sign in using its existing login method first."
+                });
+            }
+
+            const userId = uid();
+            const username = `google_${randomCode(6).toLowerCase()}`;
+
+            // This placeholder is deliberately not a valid password hash.
+            // Google-only accounts cannot use password login.
+            const unusablePassword = `google_oauth_only$${randomCode(32)}`;
+
+            await db.execute({
+                sql: `INSERT INTO users
+                      (id, email, username, password_hash, google_sub,
+                       full_name, photo_url, profile_completed)
+                      VALUES (?, ?, ?, ?, ?, ?, ?, 0)`,
+                args: [
+                    userId,
+                    email,
+                    username,
+                    unusablePassword,
+                    googleSub,
+                    fullName,
+                    photoUrl
+                ]
+            });
+
+            user = {
+                id: userId,
+                email,
+                username,
+                full_name: fullName,
+                photo_url: photoUrl,
+                profile_completed: 0
+            };
+        }
+
+        // Create the same secure session used by normal login.
+        const token = randomCode(32);
+
+        await db.execute({
+            sql: `INSERT INTO sessions
+                  (id, user_id, token_hash, expires_at)
+                  VALUES (?, ?, ?, ?)`,
+            args: [
+                uid(),
+                user.id,
+                sha256(token),
+                futureDate(SESSION_DAYS)
+            ]
+        });
+
+        setSessionCookie(res, token);
+
+        res.json({
+            success: true,
+            user: {
+                id: user.id,
+                email: user.email,
+                username: user.username,
+                fullName: user.full_name,
+                photoUrl: user.photo_url,
+                profileCompleted: Boolean(user.profile_completed)
+            }
+        });
+    } catch (error) {
+        console.error("Google login error:", error.message);
+
+        res.status(401).json({
+            success: false,
+            error: "Google sign-in could not be completed"
+        });
+    }
+});
 
 // Register a new login account. Account and player profile are separate identities.
 router.post("/auth/register", async (req, res) => {
@@ -236,28 +463,147 @@ router.get("/me", requireAuth, async (req, res) => {
         res.status(500).json({ success: false, error: "Could not load account" });
     }
 });
+// Complete the Google account profile.
+router.post("/profile/complete", requireAuth, async (req, res) => {
+    try {
+        const fullName = String(req.body.fullName || "").trim();
+
+        if (!validDisplayName(fullName)) {
+            return res.status(400).json({
+                success: false,
+                error: "Name must be 2–40 characters"
+            });
+        }
+
+        await getDb(req).execute({
+            sql: `UPDATE users
+                  SET full_name = ?, profile_completed = 1
+                  WHERE id = ?`,
+            args: [fullName, req.user.id]
+        });
+
+        res.json({
+            success: true,
+            message: "Profile completed"
+        });
+    } catch (error) {
+        console.error("Profile completion error:", error.message);
+        res.status(500).json({
+            success: false,
+            error: "Could not complete profile"
+        });
+    }
+});
+
+// Check whether a Player ID is available.
+router.get("/players/check/:publicId", requireAuth, async (req, res) => {
+    try {
+        const publicId = String(req.params.publicId || "").trim();
+
+        if (!/^[a-zA-Z0-9_-]{3,20}$/.test(publicId)) {
+            return res.status(400).json({
+                success: false,
+                error: "Player ID must be 3–20 characters"
+            });
+        }
+
+        const result = await getDb(req).execute({
+            sql: `SELECT id FROM player_profiles
+                  WHERE public_id = ? COLLATE NOCASE
+                  LIMIT 1`,
+            args: [publicId]
+        });
+
+        res.json({
+            success: true,
+            available: result.rows.length === 0
+        });
+    } catch (error) {
+        console.error("Player ID check error:", error.message);
+        res.status(500).json({
+            success: false,
+            error: "Could not check Player ID"
+        });
+    }
+});
+
 
 router.post("/players", requireAuth, async (req, res) => {
     try {
         const db = getDb(req);
+
+        if (!req.user.profileCompleted) {
+            return res.status(403).json({
+                success: false,
+                error: "Complete your account profile first"
+            });
+        }
+
         const displayName = String(req.body.displayName || "").trim();
+        const publicId = String(req.body.publicId || "").trim().toUpperCase();
+
         if (!validDisplayName(displayName)) {
-            return res.status(400).json({ success: false, error: "Player name must be 2–40 characters" });
+            return res.status(400).json({
+                success: false,
+                error: "Player name must be 2–40 characters"
+            });
+        }
+
+        if (!/^[A-Z0-9_-]{3,20}$/.test(publicId)) {
+            return res.status(400).json({
+                success: false,
+                error: "Player ID must be 3–20 letters, numbers, underscores or hyphens"
+            });
+        }
+
+        const existing = await db.execute({
+            sql: `SELECT id FROM player_profiles
+                  WHERE public_id = ? COLLATE NOCASE LIMIT 1`,
+            args: [publicId]
+        });
+
+        if (existing.rows.length) {
+            return res.status(409).json({
+                success: false,
+                error: "Player ID already used"
+            });
         }
 
         const id = uid();
-        const publicId = `SS-${randomCode(6)}`;
+
         await db.execute({
             sql: `INSERT INTO player_profiles
-                  (id, public_id, display_name, owner_user_id, is_claimed, created_by_user_id)
+                  (id, public_id, display_name, owner_user_id,
+                   is_claimed, created_by_user_id)
                   VALUES (?, ?, ?, ?, 1, ?)`,
             args: [id, publicId, displayName, req.user.id, req.user.id]
         });
+
         await writeAudit(db, req.user.id, "player", id, "created");
-        res.status(201).json({ success: true, player: { id, publicId, displayName, isClaimed: true } });
+
+        res.status(201).json({
+            success: true,
+            player: {
+                id,
+                publicId,
+                displayName,
+                isClaimed: true
+            }
+        });
+
     } catch (error) {
+        if (/UNIQUE/i.test(String(error))) {
+            return res.status(409).json({
+                success: false,
+                error: "Player ID already used"
+            });
+        }
+
         console.error("Player creation error:", error.message);
-        res.status(500).json({ success: false, error: "Could not create player profile" });
+        res.status(500).json({
+            success: false,
+            error: "Could not create player profile"
+        });
     }
 });
 
@@ -342,12 +688,65 @@ router.post("/players/claim", requireAuth, async (req, res) => {
     }
 });
 
+// Remove a player from the logged-in user's account without deleting history.
+router.delete("/players/:publicId", requireAuth, async (req, res) => {
+    try {
+        const db = getDb(req);
+        const publicId = String(req.params.publicId || "").trim();
+
+        const found = await db.execute({
+            sql: `SELECT id FROM player_profiles
+                  WHERE public_id = ? COLLATE NOCASE
+                    AND owner_user_id = ?
+                  LIMIT 1`,
+            args: [publicId, req.user.id]
+        });
+
+        if (!found.rows.length) {
+            return res.status(404).json({
+                success: false,
+                error: "Player not found in your account"
+            });
+        }
+
+        const playerId = found.rows[0].id;
+
+        await db.execute({
+            sql: `UPDATE player_profiles
+                  SET owner_user_id = NULL, is_claimed = 0
+                  WHERE id = ? AND owner_user_id = ?`,
+            args: [playerId, req.user.id]
+        });
+
+        await writeAudit(
+            db,
+            req.user.id,
+            "player",
+            playerId,
+            "unlinked"
+        );
+
+        res.json({
+            success: true,
+            message: "Player removed from your account"
+        });
+
+    } catch (error) {
+        console.error("Player removal error:", error.message);
+        res.status(500).json({
+            success: false,
+            error: "Could not remove player"
+        });
+    }
+});
+
 router.get("/players/:publicId", async (req, res) => {
     try {
         const db = getDb(req);
+        await expirePendingMatches(db);
         const found = await db.execute({
             sql: `SELECT id, public_id, display_name, is_claimed, created_at
-                  FROM player_profiles WHERE public_id = ?`,
+                  FROM player_profiles WHERE public_id = ? COLLATE NOCASE`,
             args: [req.params.publicId]
         });
         if (!found.rows.length) return res.status(404).json({ success: false, error: "Player not found" });
@@ -357,7 +756,8 @@ router.get("/players/:publicId", async (req, res) => {
             sql: `SELECT m.public_code, m.sport, m.title, m.status, m.completed_at,
                          mp.team_key, mp.stats_json
                   FROM match_participants mp JOIN matches m ON m.id = mp.match_id
-                  WHERE mp.player_id = ? ORDER BY m.created_at DESC LIMIT 50`,
+                  WHERE mp.player_id = ? AND m.status <> 'disputed'
+                  ORDER BY m.created_at DESC LIMIT 50`,
             args: [player.id]
         });
 
@@ -390,12 +790,128 @@ router.get("/players/:publicId", async (req, res) => {
                 status: row.status,
                 completedAt: row.completed_at,
                 team: row.team_key,
-                stats: JSON.parse(row.stats_json || "{}")
+                stats: row.status === "verified" ? JSON.parse(row.stats_json || "{}") : {}
             }))
         });
     } catch (error) {
         console.error("Public player lookup error:", error.message);
         res.status(500).json({ success: false, error: "Could not load player profile" });
+    }
+});
+
+// ===== Server-side cricket telemetry =====
+
+router.post("/telemetry/start", requireAuth, async (req, res) => {
+    try {
+        const db = getDb(req);
+        const sessionId = uid();
+
+        await db.execute({
+            sql: `INSERT INTO match_telemetry_sessions
+                  (id, user_id, sport, status)
+                  VALUES (?, ?, 'cricket', 'open')`,
+            args: [sessionId, req.user.id]
+        });
+
+        res.status(201).json({
+            success: true,
+            sessionId
+        });
+    } catch (error) {
+        console.error("Telemetry start error:", error.message);
+        res.status(500).json({
+            success: false,
+            error: "Could not start match tracking"
+        });
+    }
+});
+
+router.post("/telemetry/:sessionId/event", requireAuth, async (req, res) => {
+    try {
+        const db = getDb(req);
+        const sessionId = String(req.params.sessionId || "");
+        const sequenceNo = Number(req.body.sequenceNo);
+        const eventType = String(req.body.eventType || "");
+        const deliveryRef = req.body.deliveryRef
+            ? String(req.body.deliveryRef).slice(0, 100)
+            : null;
+
+        if (
+            !Number.isSafeInteger(sequenceNo) ||
+            sequenceNo < 1 ||
+            !["delivery", "undo", "redo", "end"].includes(eventType) ||
+            (["delivery", "undo", "redo"].includes(eventType) &&
+                (!deliveryRef || deliveryRef.length < 8))
+        ) {
+            return res.status(400).json({
+                success: false,
+                error: "Invalid telemetry event"
+            });
+        }
+
+        const session = await db.execute({
+            sql: `SELECT id, status
+                  FROM match_telemetry_sessions
+                  WHERE id = ? AND user_id = ?`,
+            args: [sessionId, req.user.id]
+        });
+
+        if (!session.rows.length) {
+            return res.status(404).json({
+                success: false,
+                error: "Tracking session not found"
+            });
+        }
+
+        if (session.rows[0].status !== "open") {
+            return res.status(409).json({
+                success: false,
+                error: "Tracking session is already closed"
+            });
+        }
+
+        const expected = await db.execute({
+            sql: `SELECT COALESCE(MAX(sequence_no), 0) + 1 AS next_sequence
+                  FROM match_telemetry_events WHERE session_id = ?`,
+            args: [sessionId]
+        });
+        if (sequenceNo !== Number(expected.rows[0].next_sequence)) {
+            return res.status(409).json({
+                success: false,
+                error: "Telemetry events must arrive in sequence. Please retry the match save."
+            });
+        }
+
+        await db.execute({
+            sql: `INSERT INTO match_telemetry_events
+                  (id, session_id, sequence_no, event_type, delivery_ref)
+                  VALUES (?, ?, ?, ?, ?)`,
+            args: [uid(), sessionId, sequenceNo, eventType, deliveryRef]
+        });
+
+        if (eventType === "end") {
+            await db.execute({
+                sql: `UPDATE match_telemetry_sessions
+                      SET status = 'closed', closed_at = ?
+                      WHERE id = ? AND user_id = ? AND status = 'open'`,
+                args: [nowIso(), sessionId, req.user.id]
+            });
+        }
+
+        res.json({ success: true, received: true, sequenceNo });
+    } catch (error) {
+        if (/UNIQUE/i.test(String(error))) {
+            return res.status(409).json({
+                success: false,
+                error: "This telemetry event was already received"
+            });
+        }
+
+        console.error("Telemetry event error:", error.message);
+        res.status(500).json({
+            success: false,
+            error: "Could not record match event"
+        });
     }
 });
 
@@ -405,7 +921,23 @@ router.post("/matches", requireAuth, async (req, res) => {
         const sport = String(req.body.sport || "");
         const title = String(req.body.title || "Friendly match").trim().slice(0, 80) || "Friendly match";
         const participants = req.body.participants;
-        const verifierUserId = req.body.verifierUserId ? String(req.body.verifierUserId) : null;
+        let verifierUserId = req.body.verifierUserId ? String(req.body.verifierUserId) : null;
+        const verifierPlayerPublicId = String(req.body.verifierPlayerPublicId || "").trim();
+
+        if (!verifierUserId && verifierPlayerPublicId) {
+            const verifierPlayer = await db.execute({
+                sql: `SELECT owner_user_id FROM player_profiles
+                      WHERE public_id = ? COLLATE NOCASE LIMIT 1`,
+                args: [verifierPlayerPublicId]
+            });
+            if (!verifierPlayer.rows.length || !verifierPlayer.rows[0].owner_user_id) {
+                return res.status(400).json({
+                    success: false,
+                    error: "The opposing captain's Player ID is not linked to a SupShot account"
+                });
+            }
+            verifierUserId = verifierPlayer.rows[0].owner_user_id;
+        }
 
         if (!SPORT_STATS[sport]) return res.status(400).json({ success: false, error: "Unsupported sport" });
         if (!Array.isArray(participants) || participants.length < 2 || participants.length > 60) {
@@ -474,30 +1006,189 @@ router.post("/matches/:code/submit", requireAuth, async (req, res) => {
     try {
         const db = getDb(req);
         const found = await db.execute({
-            sql: `SELECT id, created_by_user_id, verifier_user_id, status
+            sql: `SELECT id, sport, created_by_user_id, verifier_user_id, status
                   FROM matches WHERE public_code = ?`,
             args: [req.params.code]
         });
-        if (!found.rows.length) return res.status(404).json({ success: false, error: "Match not found" });
+        if (!found.rows.length) {
+            return res.status(404).json({ success: false, error: "Match not found" });
+        }
+
         const match = found.rows[0];
         if (match.created_by_user_id !== req.user.id) {
             return res.status(403).json({ success: false, error: "Only the match creator can submit it" });
         }
-        if (!['draft', 'provisional'].includes(match.status)) {
+        if (!["draft", "provisional"].includes(match.status)) {
             return res.status(409).json({ success: false, error: "Match cannot be submitted in its current state" });
+        }
+
+        // Cricket match telemetry is checked on the server. Client timestamps and
+        // client-calculated averages are never accepted as evidence.
+        if (match.sport === "cricket") {
+            const telemetrySessionId = String(req.body.telemetrySessionId || "");
+            if (!telemetrySessionId) {
+                return res.status(400).json({
+                    success: false,
+                    error: "This cricket match has no tracking session. Start a new match while signed in, then save it."
+                });
+            }
+
+            const sessionResult = await db.execute({
+                sql: `SELECT id, status FROM match_telemetry_sessions
+                      WHERE id = ? AND user_id = ?`,
+                args: [telemetrySessionId, req.user.id]
+            });
+            if (!sessionResult.rows.length) {
+                return res.status(403).json({ success: false, error: "Tracking session does not belong to this account" });
+            }
+            if (sessionResult.rows[0].status !== "closed") {
+                return res.status(409).json({
+                    success: false,
+                    error: "Match tracking has not been closed yet. Finish the match and retry."
+                });
+            }
+
+            const alreadyClaimed = await db.execute({
+                sql: `SELECT match_id FROM match_telemetry_claims
+                      WHERE session_id = ? OR match_id = ? LIMIT 1`,
+                args: [telemetrySessionId, match.id]
+            });
+            if (alreadyClaimed.rows.length) {
+                return res.status(409).json({
+                    success: false,
+                    error: "This tracking session has already been used"
+                });
+            }
+
+            const eventResult = await db.execute({
+                sql: `SELECT sequence_no, event_type, delivery_ref, received_at
+                      FROM match_telemetry_events
+                      WHERE session_id = ? ORDER BY sequence_no ASC`,
+                args: [telemetrySessionId]
+            });
+
+            // Rebuild the effective delivery timeline. Undo removes the latest
+            // active delivery; redo restores that delivery at the server receive time.
+            const active = [];
+            const redoStack = [];
+            let ended = false;
+            let malformed = false;
+
+            for (const event of eventResult.rows) {
+                if (ended) { malformed = true; break; }
+
+                if (event.event_type === "delivery") {
+                    if (!event.delivery_ref || active.some(item => item.ref === event.delivery_ref)) {
+                        malformed = true;
+                        break;
+                    }
+                    active.push({ ref: event.delivery_ref, at: Date.parse(event.received_at) });
+                    redoStack.length = 0;
+                } else if (event.event_type === "undo") {
+                    const last = active[active.length - 1];
+                    if (!last || last.ref !== event.delivery_ref) {
+                        malformed = true;
+                        break;
+                    }
+                    active.pop();
+                    redoStack.push(event.delivery_ref);
+                } else if (event.event_type === "redo") {
+                    const expectedRef = redoStack.pop();
+                    if (!expectedRef || expectedRef !== event.delivery_ref) {
+                        malformed = true;
+                        break;
+                    }
+                    active.push({ ref: event.delivery_ref, at: Date.parse(event.received_at) });
+                } else if (event.event_type === "end") {
+                    ended = true;
+                }
+            }
+
+            if (!ended || malformed || active.length < 2 ||
+                active.some(item => !Number.isFinite(item.at))) {
+                await db.execute({
+                    sql: `UPDATE match_telemetry_sessions
+                          SET status = 'invalid', invalid_reason = ?
+                          WHERE id = ?`,
+                    args: [
+                        !ended ? "Tracking session did not end" :
+                        malformed ? "Invalid delivery/undo/redo event sequence" :
+                        "Not enough effective deliveries to verify match timing",
+                        telemetrySessionId
+                    ]
+                });
+                await db.execute({
+                    sql: `UPDATE matches SET status = 'disputed', result_json = NULL,
+                          completed_at = ?, verified_at = NULL WHERE id = ?`,
+                    args: [nowIso(), match.id]
+                });
+                await writeAudit(db, req.user.id, "match", match.id, "telemetry_rejected", {
+                    reason: "Invalid or incomplete cricket telemetry"
+                });
+                return res.json({
+                    success: true,
+                    status: "disputed",
+                    accepted: false,
+                    reason: "Match timing could not be verified. No statistics will be saved."
+                });
+            }
+
+            const gaps = [];
+            for (let i = 1; i < active.length; i++) {
+                gaps.push(active[i].at - active[i - 1].at);
+            }
+            const averageGapMs = gaps.reduce((sum, value) => sum + value, 0) / gaps.length;
+
+            if (averageGapMs < 10000) {
+                await db.execute({
+                    sql: `UPDATE match_telemetry_sessions
+                          SET status = 'invalid', invalid_reason = ?
+                          WHERE id = ?`,
+                    args: ["Average delivery interval was below 10 seconds", telemetrySessionId]
+                });
+                await db.execute({
+                    sql: `UPDATE matches SET status = 'disputed', result_json = NULL,
+                          completed_at = ?, verified_at = NULL WHERE id = ?`,
+                    args: [nowIso(), match.id]
+                });
+                await writeAudit(db, req.user.id, "match", match.id, "telemetry_rejected", {
+                    reason: "Average delivery interval below threshold"
+                });
+                return res.json({
+                    success: true,
+                    status: "disputed",
+                    accepted: false,
+                    reason: "Match timing did not pass the automatic check. No statistics will be saved."
+                });
+            }
+
+            // Claim the session exactly once, after it has passed validation.
+            await db.execute({
+                sql: `INSERT INTO match_telemetry_claims (session_id, match_id)
+                      VALUES (?, ?)`,
+                args: [telemetrySessionId, match.id]
+            });
         }
 
         const resultJson = JSON.stringify(req.body.result || {});
         const status = req.body.markProvisional === true || !match.verifier_user_id
             ? "provisional"
             : "pending_verification";
+
         await db.execute({
-            sql: `UPDATE matches SET result_json = ?, status = ?, completed_at = ? WHERE id = ?`,
+            sql: `UPDATE matches SET result_json = ?, status = ?, completed_at = ?
+                  WHERE id = ?`,
             args: [resultJson, status, nowIso(), match.id]
         });
         await writeAudit(db, req.user.id, "match", match.id, "submitted", { status });
         res.json({ success: true, status });
     } catch (error) {
+        if (/UNIQUE/i.test(String(error))) {
+            return res.status(409).json({
+                success: false,
+                error: "This tracking session or match has already been submitted"
+            });
+        }
         console.error("Match submission error:", error.message);
         res.status(500).json({ success: false, error: "Could not submit match" });
     }
@@ -525,20 +1216,24 @@ router.post("/matches/:code/verify", requireAuth, async (req, res) => {
             return res.status(409).json({ success: false, error: "Match is not awaiting verification" });
         }
 
-        const status = decision === "confirm" ? "verified" : "disputed";
-        await db.batch([
-            {
-                sql: `INSERT INTO match_verifications (id, match_id, user_id, decision, note)
-                      VALUES (?, ?, ?, ?, ?)`,
-                args: [uid(), match.id, req.user.id, decision, String(req.body.note || "").slice(0, 300)]
-            },
-            {
-                sql: `UPDATE matches SET status = ?, verified_at = ? WHERE id = ? AND status = 'pending_verification'`,
-                args: [status, status === "verified" ? nowIso() : null, match.id]
-            }
-        ], "write");
+        await db.execute({
+            sql: `INSERT INTO match_verifications (id, match_id, user_id, decision, note)
+                  VALUES (?, ?, ?, ?, ?)`,
+            args: [uid(), match.id, req.user.id, decision, String(req.body.note || "").slice(0, 300)]
+        });
+
+        let status;
+        if (decision === "dispute") {
+            await db.execute({
+                sql: `UPDATE matches SET status = 'disputed', verified_at = NULL WHERE id = ?`,
+                args: [match.id]
+            });
+            status = "disputed";
+        } else {
+            status = await finalizeMatchIfReady(db, match.id);
+        }
         await writeAudit(db, req.user.id, "match", match.id, decision);
-        res.json({ success: true, status });
+        res.json({ success: true, status, waitingForPlayerConfirmations: status === "pending_verification" });
     } catch (error) {
         if (/UNIQUE/i.test(String(error))) {
             return res.status(409).json({ success: false, error: "You have already responded to this match" });
@@ -548,9 +1243,151 @@ router.post("/matches/:code/verify", requireAuth, async (req, res) => {
     }
 });
 
+
+
+// Authenticated verification inbox: opposing captain checks the result;
+// account-owned players check their own individual statistics.
+router.get("/matches/inbox", requireAuth, async (req, res) => {
+    try {
+        const db = getDb(req);
+        await expirePendingMatches(db);
+        const found = await db.execute({
+            sql: `SELECT DISTINCT m.id, m.public_code, m.sport, m.title, m.status,
+                         m.created_at, m.completed_at, m.verifier_user_id,
+                         CASE WHEN m.verifier_user_id = ? THEN 1 ELSE 0 END AS can_verify_result
+                  FROM matches m
+                  LEFT JOIN match_participants mp ON mp.match_id = m.id
+                  LEFT JOIN player_profiles p ON p.id = mp.player_id
+                  WHERE m.status = 'pending_verification'
+                    AND (m.verifier_user_id = ? OR p.owner_user_id = ?)
+                  ORDER BY m.completed_at DESC`,
+            args: [req.user.id, req.user.id, req.user.id]
+        });
+        const matches = [];
+        for (const row of found.rows) {
+            const participants = await db.execute({
+                sql: `SELECT p.id AS player_id, p.public_id, p.display_name,
+                             p.owner_user_id, mp.team_key, mp.stats_json,
+                             v.decision AS player_decision
+                      FROM match_participants mp
+                      JOIN player_profiles p ON p.id = mp.player_id
+                      LEFT JOIN match_player_verifications v
+                        ON v.match_id = mp.match_id AND v.player_id = p.id
+                      WHERE mp.match_id = ? ORDER BY mp.created_at`,
+                args: [row.id]
+            });
+            const captainDecision = await db.execute({
+                sql: `SELECT decision FROM match_verifications
+                      WHERE match_id = ? AND user_id = ? LIMIT 1`,
+                args: [row.id, req.user.id]
+            });
+            matches.push({
+                code: row.public_code,
+                sport: row.sport,
+                title: row.title,
+                status: row.status,
+                createdAt: row.created_at,
+                completedAt: row.completed_at,
+                canVerifyResult: Boolean(row.can_verify_result),
+                resultDecision: captainDecision.rows[0]?.decision || null,
+                participants: participants.rows.map(player => ({
+                    playerId: player.player_id,
+                    publicId: player.public_id,
+                    displayName: player.display_name,
+                    team: player.team_key,
+                    stats: JSON.parse(player.stats_json || "{}"),
+                    isMine: player.owner_user_id === req.user.id,
+                    playerDecision: player.player_decision || null
+                }))
+            });
+        }
+        res.json({ success: true, matches });
+    } catch (error) {
+        console.error("Match inbox error:", error.message);
+        res.status(500).json({ success: false, error: "Could not load verification inbox" });
+    }
+});
+
+// Private match history for the signed-in account.
+router.get("/matches/mine", requireAuth, async (req, res) => {
+    try {
+        const db = getDb(req);
+        await expirePendingMatches(db);
+        const result = await db.execute({
+            sql: `SELECT DISTINCT m.public_code, m.sport, m.title, m.status,
+                         m.created_at, m.completed_at, m.verified_at
+                  FROM matches m
+                  LEFT JOIN match_participants mp ON mp.match_id = m.id
+                  LEFT JOIN player_profiles p ON p.id = mp.player_id
+                  WHERE m.created_by_user_id = ? OR m.verifier_user_id = ? OR p.owner_user_id = ?
+                  ORDER BY m.created_at DESC LIMIT 100`,
+            args: [req.user.id, req.user.id, req.user.id]
+        });
+        res.json({ success: true, matches: result.rows });
+    } catch (error) {
+        console.error("My matches error:", error.message);
+        res.status(500).json({ success: false, error: "Could not load match history" });
+    }
+});
+
+router.post("/matches/:code/player-verify", requireAuth, async (req, res) => {
+    try {
+        const db = getDb(req);
+        await expirePendingMatches(db);
+        const decision = req.body.decision;
+        const playerId = String(req.body.playerId || "");
+        if (!["confirm", "dispute"].includes(decision)) {
+            return res.status(400).json({ success: false, error: "Decision must be confirm or dispute" });
+        }
+        const matchResult = await db.execute({
+            sql: `SELECT id, status FROM matches WHERE public_code = ?`,
+            args: [req.params.code]
+        });
+        if (!matchResult.rows.length) return res.status(404).json({ success: false, error: "Match not found" });
+        const match = matchResult.rows[0];
+        if (match.status !== "pending_verification") {
+            return res.status(409).json({ success: false, error: "This match is no longer awaiting verification" });
+        }
+        const owned = await db.execute({
+            sql: `SELECT p.id FROM match_participants mp
+                  JOIN player_profiles p ON p.id = mp.player_id
+                  WHERE mp.match_id = ? AND p.id = ? AND p.owner_user_id = ?`,
+            args: [match.id, playerId, req.user.id]
+        });
+        if (!owned.rows.length) {
+            return res.status(403).json({ success: false, error: "You can only verify statistics for your own player profile" });
+        }
+        await db.execute({
+            sql: `INSERT INTO match_player_verifications
+                  (id, match_id, player_id, user_id, decision, note)
+                  VALUES (?, ?, ?, ?, ?, ?)`,
+            args: [uid(), match.id, playerId, req.user.id, decision, String(req.body.note || "").slice(0, 300)]
+        });
+        let status;
+        if (decision === "dispute") {
+            await db.execute({
+                sql: `UPDATE matches SET status = 'disputed', verified_at = NULL WHERE id = ?`,
+                args: [match.id]
+            });
+            status = "disputed";
+        } else {
+            status = await finalizeMatchIfReady(db, match.id);
+        }
+        await writeAudit(db, req.user.id, "match", match.id, `player_${decision}`, { playerId });
+        res.json({ success: true, status });
+    } catch (error) {
+        if (/UNIQUE/i.test(String(error))) {
+            return res.status(409).json({ success: false, error: "You have already responded for this player" });
+        }
+        console.error("Player match verification error:", error.message);
+        res.status(500).json({ success: false, error: "Could not verify player statistics" });
+    }
+});
+
 router.get("/matches/:code", async (req, res) => {
     try {
         const db = getDb(req);
+        await expirePendingMatches(db);
         const found = await db.execute({
             sql: `SELECT public_code, sport, title, status, created_at, completed_at,
                          verified_at, result_json
@@ -568,6 +1405,9 @@ router.get("/matches/:code", async (req, res) => {
             args: [req.params.code]
         });
         const match = found.rows[0];
+        if (match.status === "disputed") {
+            return res.status(404).json({ success: false, error: "Match is not available publicly" });
+        }
         res.json({
             success: true,
             match: {
@@ -584,7 +1424,7 @@ router.get("/matches/:code", async (req, res) => {
                 publicId: player.public_id,
                 displayName: player.display_name,
                 team: player.team_key,
-                stats: JSON.parse(player.stats_json || "{}")
+                stats: match.status === "verified" ? JSON.parse(player.stats_json || "{}") : {}
             }))
         });
     } catch (error) {

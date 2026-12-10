@@ -14,10 +14,16 @@ const testRoutes = require("./routes/test");
 const profileRoutes = require("./routes/profiles");
 
 app.disable("x-powered-by");
+
 app.use(cors({
-    origin: "https://sports-scorer.onrender.com",
+    origin: [
+        "https://sports-scorer.onrender.com",
+        "http://localhost:5500",
+        "http://127.0.0.1:5500"
+    ],
     credentials: true
 }));
+
 app.use(express.json({ limit: "200kb" }));
 
 // Shared database handle. Routes access it through req.app.locals.db.
@@ -47,6 +53,32 @@ async function connectDatabase() {
     for (const statement of statements) {
         await db.execute(statement);
     }
+    // Safely add Google account and profile fields to existing users.
+    const userColumns = await db.execute("PRAGMA table_info(users)");
+    const existingColumns = new Set(
+        userColumns.rows.map(column => column.name)
+    );
+
+    const newColumns = [
+        ["google_sub", "TEXT"],
+        ["full_name", "TEXT"],
+        ["photo_url", "TEXT"],
+        ["profile_completed", "INTEGER NOT NULL DEFAULT 0"]
+    ];
+
+    for (const [name, definition] of newColumns) {
+        if (!existingColumns.has(name)) {
+            await db.execute(
+                `ALTER TABLE users ADD COLUMN ${name} ${definition}`
+            );
+        }
+    }
+
+    await db.execute(`
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_users_google_sub
+        ON users(google_sub)
+        WHERE google_sub IS NOT NULL
+    `);
 
     app.locals.db = db;
     console.log("Turso database connected successfully!");
@@ -98,8 +130,44 @@ app.use((err, req, res, next) => {
 });
 
 // Start only after Turso and the required tables are ready.
+async function expirePendingMatchRecords() {
+    const db = app.locals.db;
+    if (!db) return;
+    const cutoff = new Date(Date.now() - 10 * 86400000).toISOString();
+    const stale = await db.execute({
+        sql: `SELECT id, public_code FROM matches
+              WHERE status = 'pending_verification'
+                AND completed_at IS NOT NULL AND completed_at <= ?`,
+        args: [cutoff]
+    });
+    for (const match of stale.rows) {
+        const updated = await db.execute({
+            sql: `UPDATE matches SET status = 'disputed', verified_at = NULL
+                  WHERE id = ? AND status = 'pending_verification'`,
+            args: [match.id]
+        });
+        if (Number(updated.rowsAffected || 0) === 1) {
+            await db.execute({
+                sql: `INSERT INTO audit_log
+                      (id, actor_user_id, entity_type, entity_id, action, details_json)
+                      VALUES (?, NULL, 'match', ?, 'verification_expired', ?)`,
+                args: [require('node:crypto').randomUUID(), match.id, JSON.stringify({
+                    publicCode: match.public_code,
+                    reason: 'Required verification was not received within 10 days'
+                })]
+            });
+        }
+    }
+}
+
 connectDatabase()
     .then(() => {
+        expirePendingMatchRecords().catch(error => console.error('Match expiry check failed:', error.message));
+        const expiryTimer = setInterval(() => {
+            expirePendingMatchRecords().catch(error => console.error('Match expiry check failed:', error.message));
+        }, 6 * 60 * 60 * 1000);
+        expiryTimer.unref?.();
+
         app.listen(PORT, () => {
             console.log(`SupShot Backend running on port ${PORT}`);
         });

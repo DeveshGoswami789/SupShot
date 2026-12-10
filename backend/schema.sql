@@ -82,6 +82,22 @@ CREATE TABLE IF NOT EXISTS match_verifications (
   UNIQUE(match_id, user_id)
 );
 
+
+CREATE TABLE IF NOT EXISTS match_player_verifications (
+  id TEXT PRIMARY KEY,
+  match_id TEXT NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
+  player_id TEXT NOT NULL REFERENCES player_profiles(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES users(id),
+  decision TEXT NOT NULL CHECK (decision IN ('confirm','dispute')),
+  note TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE(match_id, player_id)
+);
+CREATE INDEX IF NOT EXISTS idx_match_player_verifications_match
+  ON match_player_verifications(match_id);
+CREATE INDEX IF NOT EXISTS idx_match_player_verifications_user
+  ON match_player_verifications(user_id);
+
 CREATE TABLE IF NOT EXISTS audit_log (
   id TEXT PRIMARY KEY,
   actor_user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
@@ -92,3 +108,46 @@ CREATE TABLE IF NOT EXISTS audit_log (
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS idx_audit_entity ON audit_log(entity_type, entity_id);
+-- SupShot server-side match telemetry
+
+CREATE TABLE IF NOT EXISTS match_telemetry_sessions (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  sport TEXT NOT NULL DEFAULT 'cricket'
+    CHECK (sport = 'cricket'),
+  status TEXT NOT NULL DEFAULT 'open'
+    CHECK (status IN ('open','closed','invalid')),
+  invalid_reason TEXT,
+  created_at TEXT NOT NULL
+    DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  closed_at TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_telemetry_user
+  ON match_telemetry_sessions(user_id);
+
+CREATE TABLE IF NOT EXISTS match_telemetry_events (
+  id TEXT PRIMARY KEY,
+  session_id TEXT NOT NULL
+    REFERENCES match_telemetry_sessions(id) ON DELETE CASCADE,
+  sequence_no INTEGER NOT NULL,
+  event_type TEXT NOT NULL
+    CHECK (event_type IN ('delivery','undo','redo','end')),
+  delivery_ref TEXT,
+  payload_json TEXT NOT NULL DEFAULT '{}',
+  received_at TEXT NOT NULL
+    DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  UNIQUE(session_id, sequence_no)
+);
+
+CREATE INDEX IF NOT EXISTS idx_telemetry_events_session
+  ON match_telemetry_events(session_id, sequence_no);
+-- Prevent a telemetry session from being reused
+CREATE TABLE IF NOT EXISTS match_telemetry_claims (
+  session_id TEXT PRIMARY KEY
+    REFERENCES match_telemetry_sessions(id),
+  match_id TEXT NOT NULL UNIQUE
+    REFERENCES matches(id),
+  claimed_at TEXT NOT NULL
+    DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
