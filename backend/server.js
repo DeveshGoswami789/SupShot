@@ -130,44 +130,10 @@ app.use((err, req, res, next) => {
 });
 
 // Start only after Turso and the required tables are ready.
-async function expirePendingMatchRecords() {
-    const db = app.locals.db;
-    if (!db) return;
-    const cutoff = new Date(Date.now() - 10 * 86400000).toISOString();
-    const stale = await db.execute({
-        sql: `SELECT id, public_code FROM matches
-              WHERE status = 'pending_verification'
-                AND completed_at IS NOT NULL AND completed_at <= ?`,
-        args: [cutoff]
-    });
-    for (const match of stale.rows) {
-        const updated = await db.execute({
-            sql: `UPDATE matches SET status = 'disputed', verified_at = NULL
-                  WHERE id = ? AND status = 'pending_verification'`,
-            args: [match.id]
-        });
-        if (Number(updated.rowsAffected || 0) === 1) {
-            await db.execute({
-                sql: `INSERT INTO audit_log
-                      (id, actor_user_id, entity_type, entity_id, action, details_json)
-                      VALUES (?, NULL, 'match', ?, 'verification_expired', ?)`,
-                args: [require('node:crypto').randomUUID(), match.id, JSON.stringify({
-                    publicCode: match.public_code,
-                    reason: 'Required verification was not received within 10 days'
-                })]
-            });
-        }
-    }
-}
-
 connectDatabase()
     .then(() => {
-        expirePendingMatchRecords().catch(error => console.error('Match expiry check failed:', error.message));
-        const expiryTimer = setInterval(() => {
-            expirePendingMatchRecords().catch(error => console.error('Match expiry check failed:', error.message));
-        }, 6 * 60 * 60 * 1000);
-        expiryTimer.unref?.();
-
+        // Player-by-player request expiry is handled by profiles.js so one
+        // unanswered player cannot invalidate another player's accepted stats.
         app.listen(PORT, () => {
             console.log(`SupShot Backend running on port ${PORT}`);
         });

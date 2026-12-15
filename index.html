@@ -401,6 +401,25 @@ h1,h2,h3,p{margin:0}.brand h1{font-size:22px}.brand small{color:var(--muted)}
 .cricketRosterColumns{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .cricketRosterTeam{padding:12px;border:1px solid var(--line);border-radius:13px;background:var(--panel2)}
 .cricketRosterTeam h4{margin:0 0 9px}
+.rosterTeamHeading{
+ display:flex;
+ align-items:center;
+ justify-content:space-between;
+ gap:8px;
+ margin-bottom:9px;
+}
+.rosterTeamHeading h4{margin:0}
+.rosterIdButton{
+ width:32px;
+ height:30px;
+ border:1px solid var(--line);
+ border-radius:8px;
+ background:var(--bg);
+ color:var(--muted);
+ cursor:pointer;
+ font-size:16px;
+}
+.rosterIdButton:hover{color:var(--text);border-color:var(--muted)}
 .cricketRosterTeam input{width:100%;padding:9px;border:1px solid var(--line);border-radius:9px;background:var(--bg);color:var(--text);margin-bottom:8px}
 .cricketRosterTeam textarea{width:100%;min-height:210px;resize:vertical;padding:10px;border:1px solid var(--line);border-radius:9px;background:var(--bg);color:var(--text);font:inherit;font-size:13px}
 .cricketRosterActions{display:flex;justify-content:flex-end;gap:8px;margin-top:12px;flex-wrap:wrap}
@@ -530,6 +549,39 @@ h1,h2,h3,p{margin:0}.brand h1{font-size:22px}.brand small{color:var(--muted)}
 .ssModalTitle{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px}
 .ssModalTitle button{border:0;background:transparent;color:var(--text);font-size:26px}
 .ssHidden{display:none!important}
+.ssGoogleLoginStatus {
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:10px;
+  margin-top:16px;
+  padding:12px;
+  border:1px solid rgba(24,196,125,.25);
+  border-radius:12px;
+  background:rgba(24,196,125,.08);
+  color:#8af0bd;
+  font-size:13px;
+  font-weight:700;
+}
+
+.ssGoogleSpinner {
+  width:19px;
+  height:19px;
+  border:2px solid rgba(138,240,189,.25);
+  border-top-color:#18c47d;
+  border-radius:50%;
+  animation:ssGoogleSpin .7s linear infinite;
+  flex-shrink:0;
+}
+
+@keyframes ssGoogleSpin {
+  to { transform:rotate(360deg); }
+}
+
+#ssIdentityChoices.ssSigningIn {
+  pointer-events:none;
+  opacity:.55;
+}
 /* Player creation modal */
 .ssPlayerCreateBox{
   width:min(430px,94vw);
@@ -913,8 +965,16 @@ h1,h2,h3,p{margin:0}.brand h1{font-size:22px}.brand small{color:var(--muted)}
   <div class="sectionTitle"><h3 id="playersModalTitle">👥 Team Players</h3><button class="btn" onclick="closePlayersModal()">✕</button></div>
   <p class="muted" style="font-size:12px;margin-bottom:12px">Enter one player name per line. The number of players automatically sets the wicket limit (players − 1).</p>
   <div class="cricketRosterColumns">
-   <div class="cricketRosterTeam"><h4 id="rosterTeam1Title">Team A</h4><label class="muted" style="font-size:11px">Players in team</label><input id="rosterCount1" type="number" min="2" max="11" value="11"><textarea id="rosterNames1" placeholder="Player 1&#10;Player 2&#10;Player 3"></textarea></div>
-   <div class="cricketRosterTeam"><h4 id="rosterTeam2Title">Team B</h4><label class="muted" style="font-size:11px">Players in team</label><input id="rosterCount2" type="number" min="2" max="11" value="11"><textarea id="rosterNames2" placeholder="Player 1&#10;Player 2&#10;Player 3"></textarea></div>
+   <div class="cricketRosterTeam">
+ <div class="rosterTeamHeading">
+  <h4 id="rosterTeam1Title">Team A</h4>
+  <button type="button" class="rosterIdButton" onclick="openUniquePlayerModal(1)" title="Add player by Unique ID">👤＋</button>
+ </div><label class="muted" style="font-size:11px">Players in team</label><input id="rosterCount1" type="number" min="2" max="11" value="11"><textarea id="rosterNames1" placeholder="Player 1&#10;Player 2&#10;Player 3"></textarea></div>
+   <div class="cricketRosterTeam">
+ <div class="rosterTeamHeading">
+  <h4 id="rosterTeam2Title">Team B</h4>
+  <button type="button" class="rosterIdButton" onclick="openUniquePlayerModal(2)" title="Add player by Unique ID">👤＋</button>
+ </div><label class="muted" style="font-size:11px">Players in team</label><input id="rosterCount2" type="number" min="2" max="11" value="11"><textarea id="rosterNames2" placeholder="Player 1&#10;Player 2&#10;Player 3"></textarea></div>
   </div>
   <div class="cricketRosterActions"><button class="btn" onclick="closePlayersModal()">Cancel</button><button class="btn primary" onclick="saveCricketPlayers()">Save Players</button></div>
  </div>
@@ -923,6 +983,22 @@ h1,h2,h3,p{margin:0}.brand h1{font-size:22px}.brand small{color:var(--muted)}
  <div class="cricketRosterBox" style="width:min(440px,96vw)">
   <div class="sectionTitle"><h3 id="playerPickerTitle">Select Player</h3><button class="btn" onclick="closePlayerPicker()">✕</button></div>
   <div id="playerPickerOptions" class="cricketPlayerOptions"></div>
+ </div>
+</div>
+<div id="uniquePlayerModal" class="cricketRosterModal hidden" role="dialog" aria-modal="true" aria-labelledby="uniquePlayerTitle">
+ <div class="cricketRosterBox" style="width:min(420px,96vw)">
+  <div class="sectionTitle">
+   <h3 id="uniquePlayerTitle">Add Player by Unique ID</h3>
+   <button class="btn" type="button" onclick="closeUniquePlayerModal()">✕</button>
+  </div>
+
+  <label class="muted" for="uniquePlayerIdInput">Player's Unique ID</label>
+  <div style="display:flex;gap:8px;margin-top:7px">
+   <input id="uniquePlayerIdInput" type="text" maxlength="30" placeholder="Enter Unique ID" style="flex:1;min-width:0">
+   <button class="btn primary" type="button" onclick="lookupUniquePlayer()">Search</button>
+  </div>
+
+  <div id="uniquePlayerResult" style="margin-top:14px"></div>
  </div>
 </div>
 
@@ -979,16 +1055,29 @@ h1,h2,h3,p{margin:0}.brand h1{font-size:22px}.brand small{color:var(--muted)}
     </div>
   </div>
 </div>
-<div id="ssPlayerStatsModal" class="modal hidden ssIdentityModal"
-     role="dialog" aria-modal="true" aria-labelledby="ssPlayerStatsHeading">
+<div id="ssPlayerStatsModal" class="modal hidden ssIdentityModal" role="dialog" aria-modal="true" aria-labelledby="ssPlayerStatsHeading">
   <div class="modalBox" style="max-width:620px;max-height:85vh;overflow:auto">
-    <div class="ssModalTitle">
-      <h2 id="ssPlayerStatsHeading">Player Statistics</h2>
-      <button type="button" onclick="ssClosePlayerStats()" aria-label="Close">×</button>
-    </div>
+    <div class="ssModalTitle"><h2 id="ssPlayerStatsHeading">Player Statistics</h2><button type="button" onclick="ssClosePlayerStats()" aria-label="Close">×</button></div>
     <div id="ssPlayerStatsContent">Loading player statistics…</div>
     <div class="modalActions"><button type="button" class="btn" onclick="ssClosePlayerStats()">Close</button></div>
   </div>
+</div>
+<div id="ssCricketStatsModal" class="modal hidden ssIdentityModal" role="dialog" aria-modal="true" aria-labelledby="ssCricketStatsHeading">
+  <div class="modalBox" style="max-width:520px"><div class="ssModalTitle"><button class="btn" type="button" onclick="ssBackToPlayerStats()">← Back</button><h2 id="ssCricketStatsHeading">Cricket</h2><button type="button" onclick="ssClosePlayerStats()" aria-label="Close">×</button></div>
+    <div class="ssProfileGrid"><button class="btn primary" type="button" onclick="ssOpenCricketCategory('batting')">🏏 Batting</button><button class="btn primary" type="button" onclick="ssOpenCricketCategory('bowling')">🎳 Bowling</button></div>
+  </div>
+</div>
+<div id="ssBattingStatsModal" class="modal hidden ssIdentityModal" role="dialog" aria-modal="true" aria-labelledby="ssBattingStatsHeading">
+  <div class="modalBox" style="max-width:560px;max-height:85vh;overflow:auto"><div class="ssModalTitle"><button class="btn" type="button" onclick="ssBackToCricketStats()">← Back</button><h2 id="ssBattingStatsHeading">Batting Stats</h2><button type="button" onclick="ssClosePlayerStats()" aria-label="Close">×</button></div><div id="ssBattingStatsContent"></div></div>
+</div>
+<div id="ssBowlingStatsModal" class="modal hidden ssIdentityModal" role="dialog" aria-modal="true" aria-labelledby="ssBowlingStatsHeading">
+  <div class="modalBox" style="max-width:560px;max-height:85vh;overflow:auto"><div class="ssModalTitle"><button class="btn" type="button" onclick="ssBackToCricketStats()">← Back</button><h2 id="ssBowlingStatsHeading">Bowling Stats</h2><button type="button" onclick="ssClosePlayerStats()" aria-label="Close">×</button></div><div id="ssBowlingStatsContent"></div></div>
+</div>
+<div id="ssPlayerRequestsModal" class="modal hidden ssIdentityModal" role="dialog" aria-modal="true" aria-labelledby="ssPlayerRequestsHeading">
+  <div class="modalBox" style="max-width:560px;max-height:85vh;overflow:auto"><div class="ssModalTitle"><button class="btn" type="button" onclick="ssBackToPlayerStats()">← Back</button><h2 id="ssPlayerRequestsHeading">Player Requests</h2><button type="button" onclick="ssClosePlayerStats()" aria-label="Close">×</button></div><div id="ssPlayerRequestsContent"></div></div>
+</div>
+<div id="ssPlayerRequestDetailModal" class="modal hidden ssIdentityModal" role="dialog" aria-modal="true" aria-labelledby="ssPlayerRequestDetailHeading">
+  <div class="modalBox" style="max-width:620px;max-height:88vh;overflow:auto"><div class="ssModalTitle"><button class="btn" type="button" onclick="ssBackToPlayerRequests()">← Back</button><h2 id="ssPlayerRequestDetailHeading">Match Approval</h2><button type="button" onclick="ssClosePlayerStats()" aria-label="Close">×</button></div><div id="ssPlayerRequestDetailContent"></div></div>
 </div>
 <script>
 
@@ -1031,7 +1120,9 @@ const state={
  team1:"Team A",team2:"Team B",overs:5,wicketsLimit:10,matchType:"T20",
  innings:1,target:null,firstScore:0,runs:0,wickets:0,legal:0,started:false,ended:false,result:"Match ready. Start scoring!",firstBattingTeam:1,toss:{winner:null,decision:null},
  deliveries:[],undo:[],redo:[],theme:"dark",
- players:{1:[],2:[]},playerCounts:{1:11,2:11},setupApplied:false,overNeedsBowler:false,wicketNeedsBatter:false
+players:{1:[],2:[]},playerCounts:{1:11,2:11},linkedPlayers:{1:[],2:[]},
+selectedPlayerRefs:{striker:null,nonStriker:null,bowler:null},
+setupApplied:false,overNeedsBowler:false,wicketNeedsBatter:false
 };
 let cricketPickerTarget=null;
 
@@ -1045,6 +1136,8 @@ function restoreObject(o){
  Object.assign(state,o);
  if(!state.players)state.players={1:[],2:[]};
  if(!state.playerCounts)state.playerCounts={1:11,2:11};
+ if(!state.linkedPlayers)state.linkedPlayers={1:[],2:[]};
+if(!state.selectedPlayerRefs)state.selectedPlayerRefs={striker:null,nonStriker:null,bowler:null};
  if(!state.toss)state.toss={winner:null,decision:null};
  if(typeof state.setupApplied==="undefined")state.setupApplied=!!state.started;
  if(o.form){
@@ -1062,8 +1155,19 @@ function newMatch(){
  state.started=false;state.ended=false;state.setupApplied=false;state.innings=1;
  state.target=null;state.firstScore=0;state.runs=0;state.wickets=0;state.legal=0;
  state.deliveries=[];state.undo=[];state.redo=[];state.firstBattingTeam=1;
- state.toss={winner:null,decision:null};state.wicketNeedsBatter=false;state.overNeedsBowler=false;
- $("striker").value="";$("nonStriker").value="";$("bowler").value="";
+ state.toss={winner:null,decision:null};
+state.wicketNeedsBatter=false;
+state.overNeedsBowler=false;
+
+state.selectedPlayerRefs={
+ striker:null,
+ nonStriker:null,
+ bowler:null
+};
+
+$("striker").value="";
+$("nonStriker").value="";
+$("bowler").value="";
  $("result").textContent="Match ready. Conduct the toss and apply setup.";
  refreshCricketSetupUI();updateCricketTossDetails();save();render();
  $("cricketSetupCard")?.scrollIntoView({behavior:"smooth",block:"start"});
@@ -1084,11 +1188,36 @@ function finalizeCricketTeamName(which){
   input.value=fallback;syncCricketTeamName(which,fallback);
  }
 }
-function getRoster(which){
+function getRosterEntries(which){
  const count=Math.max(2,Math.min(11,Number(state.playerCounts[which])||11));
- let list=(state.players[which]||[]).filter(Boolean).slice(0,count);
- while(list.length<count)list.push((which===1?team("team1"):team("team2"))+" Player "+(list.length+1));
- return list;
+ const names=(state.players[which]||[]).slice(0,count);
+ const linked=state.linkedPlayers?.[which]||[];
+ const fallback=which===1?team("team1"):team("team2");
+
+ while(names.length<count)names.push(fallback+" Player "+(names.length+1));
+
+ return names.map((name,rosterIndex)=>{
+  const profile=linked.find(p=>Number(p.rosterIndex)===rosterIndex)||null;
+
+  return {
+   name:String(name||fallback+" Player "+(rosterIndex+1)),
+   teamNo:which,
+   rosterIndex,
+   playerKey:"T"+which+"-P"+rosterIndex,
+   publicId:profile?.publicId||null
+  };
+ });
+}
+
+function getRoster(which){
+ return getRosterEntries(which).map(player=>player.name);
+}
+function getCricketBattingTeamNo(){
+ const firstBattingTeam=Number(state.firstBattingTeam)===2?2:1;
+ return Number(state.innings)===2?(firstBattingTeam===1?2:1):firstBattingTeam;
+}
+function getCricketBowlingTeamNo(){
+ return getCricketBattingTeamNo()===1?2:1;
 }
 function refreshCricketSetupUI(){
  const a=team("team1"),b=team("team2");
@@ -1119,43 +1248,243 @@ function saveCricketPlayers(){
  const p1=$("rosterNames1").value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
  const p2=$("rosterNames2").value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
  if(p1.length>c1||p2.length>c2){toast("Player names exceed the selected squad size");return}
- if(new Set(p1).size!==p1.length||new Set(p2).size!==p2.length){toast("Duplicate player names found in a team");return}
- state.playerCounts={1:c1,2:c2};state.players={1:p1,2:p2};
- const battingTeam=state.innings===1?state.firstBattingTeam:(state.firstBattingTeam===1?2:1);
+
+ const remapLinkedPlayers=(teamNo,nextNames)=>{
+  const oldNames=state.players?.[teamNo]||[];
+  const oldLinked=(state.linkedPlayers?.[teamNo]||[]).slice().sort((a,b)=>Number(a.rosterIndex)-Number(b.rosterIndex));
+  const used=new Set();
+  return oldLinked.flatMap(profile=>{
+   const oldName=String(oldNames[Number(profile.rosterIndex)]||profile.displayName||"").trim();
+   if(!oldName)return [];
+   const nextIndex=nextNames.findIndex((name,index)=>!used.has(index)&&name===oldName);
+   if(nextIndex<0)return [];
+   used.add(nextIndex);
+   return [{...profile,rosterIndex:nextIndex}];
+  });
+ };
+ const nextLinked={
+  1:remapLinkedPlayers(1,p1),
+  2:remapLinkedPlayers(2,p2)
+ };
+ const teamOneIds=new Set(nextLinked[1].map(p=>String(p.publicId||"").trim().toLowerCase()).filter(Boolean));
+ const duplicateAcrossTeams=nextLinked[2].some(p=>teamOneIds.has(String(p.publicId||"").trim().toLowerCase()));
+ if(duplicateAcrossTeams){toast("The same SupShot Player ID cannot be added to both teams.");return}
+ state.playerCounts={1:c1,2:c2};state.players={1:p1,2:p2};state.linkedPlayers=nextLinked;
+ const battingTeam=getCricketBattingTeamNo();
  $("wicketLimit").value=(battingTeam===1?c1:c2)-1;
  closePlayersModal();refreshCricketSetupUI();save();toast("Squads saved • Wickets: "+$("wicketLimit").value);
 }
 function openPlayerPicker(target){
  if(!state.setupApplied){toast("Apply match setup first");return}
+
  cricketPickerTarget=target;
- const battingTeam=state.innings===1?state.firstBattingTeam:(state.firstBattingTeam===1?2:1);
- const bowlingTeam=battingTeam===1?2:1;
- const teamNo=target==="bowler"?bowlingTeam:battingTeam;
- let players=getRoster(teamNo);
- const used=target==="striker"?$("nonStriker").value:target==="nonStriker"?$("striker").value:"";
+
+ const battingTeam=getCricketBattingTeamNo();
+ const teamNo=target==="bowler"?getCricketBowlingTeamNo():battingTeam;
+
+ let players=getRosterEntries(teamNo);
+
+ const otherRole=target==="striker"?"nonStriker":target==="nonStriker"?"striker":null;
+ const usedRef=otherRole?state.selectedPlayerRefs?.[otherRole]:null;
+ const usedName=otherRole?$(otherRole).value:"";
+
  if(target!=="bowler"){
-  const dismissed=new Set(state.deliveries.filter(d=>d.innings===state.innings&&d.kind==="wicket"&&d.out).map(d=>d.out));
-  players=players.filter(name=>!dismissed.has(name));
+  const dismissedKeys=new Set(
+   state.deliveries
+    .filter(d=>d.innings===state.innings&&d.kind==="wicket"&&d.outPlayerKey)
+    .map(d=>d.outPlayerKey)
+  );
+
+  const dismissedNames=new Set(
+   state.deliveries
+    .filter(d=>d.innings===state.innings&&d.kind==="wicket"&&!d.outPlayerKey&&d.out)
+    .map(d=>d.out)
+  );
+
+  players=players.filter(player=>
+   !dismissedKeys.has(player.playerKey)&&!dismissedNames.has(player.name)
+  );
  }
- $("playerPickerTitle").textContent="Select "+(target==="nonStriker"?"Non-Striker":target.charAt(0).toUpperCase()+target.slice(1))+" • "+(teamNo===1?team("team1"):team("team2"));
- const wrap=$("playerPickerOptions");wrap.replaceChildren();
- players.forEach(name=>{
+
+ $("playerPickerTitle").textContent="Select "+
+  (target==="nonStriker"?"Non-Striker":target.charAt(0).toUpperCase()+target.slice(1))+
+  " • "+(teamNo===1?team("team1"):team("team2"));
+
+ const wrap=$("playerPickerOptions");
+ wrap.replaceChildren();
+
+ players.forEach(player=>{
+  const isUsed=!!usedRef&&usedRef.playerKey===player.playerKey;
+  const legacyUsed=!usedRef&&usedName&&usedName===player.name;
+
   const button=document.createElement("button");
-  button.type="button";button.className="cricketPlayerOption";
-  button.textContent=(name===used?"✓ ":"")+name+(name===used?" (already selected)":"");
-  button.addEventListener("click",()=>chooseCricketPlayer(name));
+  button.type="button";
+  button.className="cricketPlayerOption";
+  button.textContent=(isUsed||legacyUsed?"✓ ":"")+player.name+
+   (isUsed||legacyUsed?" (already selected)":"");
+
+  button.addEventListener("click",()=>chooseCricketPlayer(player));
   wrap.appendChild(button);
  });
+
  $("playerPickerModal").classList.remove("hidden");
 }
 function closePlayerPicker(){$("playerPickerModal").classList.add("hidden");cricketPickerTarget=null}
-function chooseCricketPlayer(name){
- if(!cricketPickerTarget)return;
- if((cricketPickerTarget==="striker"&&name===$("nonStriker").value)||(cricketPickerTarget==="nonStriker"&&name===$("striker").value)){toast("Choose a different player for each batting position");return}
- $(cricketPickerTarget).value=name;
+let uniquePlayerTargetTeam=1;
+let uniquePlayerFound=null;
+
+function openUniquePlayerModal(teamNo){
+ uniquePlayerTargetTeam=teamNo;
+ uniquePlayerFound=null;
+ $("uniquePlayerIdInput").value="";
+ $("uniquePlayerResult").innerHTML="";
+ $("uniquePlayerModal").classList.remove("hidden");
+ $("uniquePlayerIdInput").focus();
+}
+
+function closeUniquePlayerModal(){
+ $("uniquePlayerModal").classList.add("hidden");
+ uniquePlayerFound=null;
+}
+
+async function lookupUniquePlayer(){
+ const id=$("uniquePlayerIdInput").value.trim();
+ const host=$("uniquePlayerResult");
+
+ if(!id){
+  host.textContent="Enter a Unique ID first.";
+  return;
+ }
+
+ host.textContent="Searching...";
+ uniquePlayerFound=null;
+
+ try{
+  const data=await window.SupShotProfiles.getPlayer(id);
+  const player=data.player;
+
+  if(!player){
+   host.textContent="Player not exist";
+   return;
+  }
+
+  if(!player.isClaimed){
+   host.textContent="This Player ID is not linked to a SupShot account yet.";
+   return;
+  }
+
+  uniquePlayerFound=player;
+
+  const photo=player.photoUrl
+   ? `<img src="${player.photoUrl}" alt="Player" style="width:58px;height:58px;border-radius:50%;object-fit:cover">`
+   : `<div style="width:58px;height:58px;border-radius:50%;background:var(--panel);display:grid;place-items:center;font-size:25px">👤</div>`;
+
+  host.innerHTML=`
+   <div style="display:flex;align-items:center;gap:12px;padding:12px;border:1px solid var(--line);border-radius:12px">
+    ${photo}
+    <div style="min-width:0;flex:1">
+     <strong>${String(player.displayName).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}</strong>
+     <div class="muted" style="font-size:12px">${player.publicId}</div>
+    </div>
+   </div>
+   <button type="button" class="btn primary" style="width:100%;margin-top:12px" onclick="addUniquePlayerToRoster()">＋ Add Player</button>
+  `;
+ }catch(error){
+  host.textContent="Player not exist";
+ }
+}
+
+function addUniquePlayerToRoster(){
+ if(!uniquePlayerFound)return;
+
+ const teamNo=uniquePlayerTargetTeam;
+ const player=uniquePlayerFound;
+ const names=$("rosterNames"+teamNo).value
+  .split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+
+
+ if(names.length>=11){
+  toast("Maximum 11 players allowed");
+  return;
+ }
+const normalizedPublicId=String(player.publicId||"").trim().toLowerCase();
+const alreadyAdded=[1,2].some(which=>(state.linkedPlayers?.[which]||[]).some(
+ p=>String(p.publicId||"").trim().toLowerCase()===normalizedPublicId
+));
+if(alreadyAdded){
+ toast("This SupShot player is already added to a team in this match");
+ return;
+}
+ names.push(player.displayName);
+const rosterIndex=names.length-1;
+
+$("rosterNames"+teamNo).value=names.join("\n");
+
+ state.players[teamNo]=names;
+ state.playerCounts[teamNo]=Math.max(state.playerCounts[teamNo]||11,names.length);
+
+ if(!state.linkedPlayers)state.linkedPlayers={1:[],2:[]};
+
+ state.linkedPlayers[teamNo]=state.linkedPlayers[teamNo]||[];
+
+ state.linkedPlayers[teamNo]=state.linkedPlayers[teamNo].filter(
+  p=>p.publicId!==player.publicId
+ );
+
+ state.linkedPlayers[teamNo].push({
+ publicId:player.publicId,
+ displayName:player.displayName,
+ photoUrl:player.photoUrl||null,
+ rosterIndex
+});
+
+ $("rosterCount"+teamNo).value=state.playerCounts[teamNo];
+
+ save();
+ closeUniquePlayerModal();
+ toast("Registered player added successfully");
+}
+function chooseCricketPlayer(player){
+ if(!cricketPickerTarget||!player)return;
+
+ const otherRole=cricketPickerTarget==="striker"
+  ?"nonStriker"
+  :cricketPickerTarget==="nonStriker"?"striker":null;
+
+ if(otherRole){
+  const otherRef=state.selectedPlayerRefs?.[otherRole];
+
+  const samePlayer=otherRef
+   ?otherRef.playerKey===player.playerKey
+   :$(otherRole).value===player.name;
+
+  if(samePlayer){
+   toast("Choose a different player for each batting position");
+   return;
+  }
+ }
+
+ $(cricketPickerTarget).value=player.name;
+
+ state.selectedPlayerRefs=state.selectedPlayerRefs||{
+  striker:null,nonStriker:null,bowler:null
+ };
+
+ state.selectedPlayerRefs[cricketPickerTarget]={
+  teamNo:player.teamNo,
+  rosterIndex:player.rosterIndex,
+  playerKey:player.playerKey,
+  publicId:player.publicId||null,
+  name:player.name
+ };
+
  if(cricketPickerTarget==="striker")state.wicketNeedsBatter=false;
  if(cricketPickerTarget==="bowler")state.overNeedsBowler=false;
- closePlayerPicker();refreshCricketSetupUI();render();save();
+
+ closePlayerPicker();
+ refreshCricketSetupUI();
+ render();
+ save();
 }
 function updateCricketTossDetails(){
  const el=$("cricketTossDetails");if(!el)return;
@@ -1217,23 +1546,126 @@ function snapshot(){state.undo.push(clone({runs:state.runs,wickets:state.wickets
 function restoreSnap(s){Object.assign(state,s)}
 function undo(){if(!state.undo.length){toast("Nothing to undo");return}const undone=state.deliveries[state.deliveries.length-1];state.redo.push(clone({runs:state.runs,wickets:state.wickets,legal:state.legal,innings:state.innings,target:state.target,firstScore:state.firstScore,ended:state.ended,result:state.result,deliveries:state.deliveries}));restoreSnap(state.undo.pop());if(undone?._telemetryRef)window.ssTelemetryUndo?.(undone._telemetryRef);save();render();toast("Undone")}
 function redo(){if(!state.redo.length){toast("Nothing to redo");return}const before=new Set(state.deliveries.map(d=>d._telemetryRef).filter(Boolean));state.undo.push(clone({runs:state.runs,wickets:state.wickets,legal:state.legal,innings:state.innings,target:state.target,firstScore:state.firstScore,ended:state.ended,result:state.result,deliveries:state.deliveries}));restoreSnap(state.redo.pop());const redone=[...state.deliveries].reverse().find(d=>d._telemetryRef&&!before.has(d._telemetryRef));if(redone)window.ssTelemetryRedo?.(redone._telemetryRef);save();render();toast("Redone")}
-function currentPlayers(){return {striker:$("striker").value.trim()||"Striker",nonStriker:$("nonStriker").value.trim()||"Non-Striker",bowler:$("bowler").value.trim()||"Bowler"}}
-function swap(){let a=$("striker").value,b=$("nonStriker").value;$("striker").value=b;$("nonStriker").value=a}
-function record(d){let p=currentPlayers();d.innings=state.innings;d.ball=state.legal;d.over=ballsText(state.legal);d.striker=p.striker;d.nonStriker=p.nonStriker;d.bowler=p.bowler;d._telemetryRef=window.crypto?.randomUUID?.()||("D-"+Date.now().toString(36)+"-"+Math.random().toString(36).slice(2));state.deliveries.push(d);window.ssTelemetryDelivery?.(d._telemetryRef)}
+function currentPlayers(){
+ return {
+  striker:$("striker").value.trim()||"Striker",
+  nonStriker:$("nonStriker").value.trim()||"Non-Striker",
+  bowler:$("bowler").value.trim()||"Bowler"
+ };
+}
+
+function currentPlayerRef(role){
+ const selected=state.selectedPlayerRefs?.[role];
+ if(selected)return selected;
+
+ const teamNo=role==="bowler"
+  ?getCricketBowlingTeamNo()
+  :getCricketBattingTeamNo();
+
+ const name=$(role).value.trim();
+ if(!name)return null;
+
+ const matches=getRosterEntries(teamNo).filter(player=>player.name===name);
+ return matches.length===1?matches[0]:null;
+}
+
+function swap(){
+ const a=$("striker").value;
+ const b=$("nonStriker").value;
+
+ $("striker").value=b;
+ $("nonStriker").value=a;
+
+ state.selectedPlayerRefs=state.selectedPlayerRefs||{
+  striker:null,nonStriker:null,bowler:null
+ };
+
+ const ref=state.selectedPlayerRefs.striker;
+ state.selectedPlayerRefs.striker=state.selectedPlayerRefs.nonStriker;
+ state.selectedPlayerRefs.nonStriker=ref;
+}
+
+function record(d){
+ const p=currentPlayers();
+
+ const strikerRef=currentPlayerRef("striker");
+ const nonStrikerRef=currentPlayerRef("nonStriker");
+ const bowlerRef=currentPlayerRef("bowler");
+
+ d.innings=state.innings;
+ d.ball=state.legal;
+ d.over=ballsText(state.legal);
+
+ d.striker=p.striker;
+ d.nonStriker=p.nonStriker;
+ d.bowler=p.bowler;
+
+ d.strikerKey=strikerRef?.playerKey||("legacy-name:"+p.striker);
+ d.nonStrikerKey=nonStrikerRef?.playerKey||("legacy-name:"+p.nonStriker);
+ d.bowlerKey=bowlerRef?.playerKey||("legacy-name:"+p.bowler);
+
+ d.strikerPublicId=strikerRef?.publicId||null;
+ d.nonStrikerPublicId=nonStrikerRef?.publicId||null;
+ d.bowlerPublicId=bowlerRef?.publicId||null;
+
+ d.strikerRosterIndex=strikerRef?.rosterIndex??null;
+ d.nonStrikerRosterIndex=nonStrikerRef?.rosterIndex??null;
+ d.bowlerRosterIndex=bowlerRef?.rosterIndex??null;
+
+ d._telemetryRef=window.crypto?.randomUUID?.()||
+  ("D-"+Date.now().toString(36)+"-"+Math.random().toString(36).slice(2));
+
+ state.deliveries.push(d);
+ window.ssTelemetryDelivery?.(d._telemetryRef);
+}
 function addBall(r){
  if(!can())return;snapshot();record({kind:"run",runs:r,legal:true});state.runs+=r;state.legal++;
  SFX.cricketRun(r);
  if(r%2)swap();finishOrContinue();if(state.ended)window.ssEndCricketTelemetry?.();save();render()
 }
 function addWicket(){
- if(!can())return;snapshot();let out=currentPlayers().striker;record({kind:"wicket",runs:0,legal:true,wicket:true,out});state.wickets++;state.legal++;
+ if(!can())return;
+
+ snapshot();
+
+ let out=currentPlayers().striker;
+ let outPlayerKey=currentPlayerRef("striker")?.playerKey||null;
+
+ record({
+  kind:"wicket",
+  runs:0,
+  legal:true,
+  wicket:true,
+  out,
+  outPlayerKey
+ });
+
+ state.wickets++;
+ state.legal++;
+
  SFX.cricketWicket();
- $("striker").value="";$("nextBatter").value="";
+
+ $("striker").value="";
+ $("nextBatter").value="";
+
+ if(state.selectedPlayerRefs){
+  state.selectedPlayerRefs.striker=null;
+ }
+
  state.wicketNeedsBatter=true;
- finishOrContinue();if(state.ended)window.ssEndCricketTelemetry?.();save();render();
- if(!state.ended&&state.innings===1||(!state.ended&&state.innings===2)){
+
+ finishOrContinue();
+ if(state.ended)window.ssEndCricketTelemetry?.();
+
+ save();
+ render();
+
+ if(!state.ended&&(state.innings===1||state.innings===2)){
   $("strikerPick").classList.add("attention");
-  $("cricketSelectionGrid").scrollIntoView({behavior:"smooth",block:"center"});
+  $("cricketSelectionGrid").scrollIntoView({
+   behavior:"smooth",
+   block:"center"
+  });
   toast("Wicket! Select the next batter");
  }
 }
@@ -1251,7 +1683,8 @@ function extraDialog(type){
 function finishOrContinue(){
  if(state.innings===2&&state.target&&state.runs>=state.target){
   state.ended=true;const chasingTeam=state.firstBattingTeam===1?state.team2:state.team1;
-  state.result="🏆 "+chasingTeam+" won by "+Math.max(state.wicketsLimit-state.wickets,1)+" wickets!";return
+  state.result="🏆 "+chasingTeam+" won by "+Math.max(state.wicketsLimit-state.wickets,1)+" wickets!";
+  return
  }
  if(state.wickets>=state.wicketsLimit||state.legal>=state.overs*6){
   if(state.innings===1){
@@ -1260,12 +1693,35 @@ function finishOrContinue(){
    state.wicketsLimit=Math.max(1,Math.min(10,(Number(state.playerCounts[secondBattingTeam])||11)-1));
    $("wicketLimit").value=state.wicketsLimit;
    const secondBatting=state.firstBattingTeam===1?state.team2:state.team1;
-   state.result="1st innings complete. "+secondBatting+" to bat • Target: "+state.target+" 🎯";$("striker").value="";$("nonStriker").value="";$("bowler").value="";state.wicketNeedsBatter=false;state.overNeedsBowler=false;return
+   state.result="1st innings complete. "+secondBatting+" to bat • Target: "+state.target+" 🎯";
+
+$("striker").value="";
+$("nonStriker").value="";
+$("bowler").value="";
+
+state.selectedPlayerRefs={
+ striker:null,
+ nonStriker:null,
+ bowler:null
+};
+
+state.wicketNeedsBatter=false;
+state.overNeedsBowler=false;
+return;
   }
   state.ended=true;let margin=state.target-state.runs-1;const defendingTeam=state.firstBattingTeam===1?state.team1:state.team2;
-  state.result="🏆 "+defendingTeam+" won by "+Math.max(0,margin)+" runs!"
+  state.result="🏆 "+defendingTeam+" won by "+Math.max(0,margin)+" runs!";
  }else if(state.legal%6===0){
-  swap();$("bowler").value="";state.overNeedsBowler=true;state.result="Over complete. Strike rotated 🔄";
+  swap();
+
+$("bowler").value="";
+
+if(state.selectedPlayerRefs){
+ state.selectedPlayerRefs.bowler=null;
+}
+
+state.overNeedsBowler=true;
+state.result="Over complete. Strike rotated 🔄";
   setTimeout(()=>{const b=$("bowlerPick");if(b){b.classList.add("attention");$("cricketSelectionGrid").scrollIntoView({behavior:"smooth",block:"center"})}toast("Over complete • Select the next bowler")},120);
  }
 }
@@ -1280,7 +1736,7 @@ function editDelivery(i){
  else{toast("Invalid delivery");state.undo.pop();return}
  recalc();save();render();toast("Ball edited")}
 function recalc(){
- let old=clone(state);state.runs=0;state.wickets=0;state.legal=0;state.innings=1;state.target=null;state.firstScore=0;state.ended=false;state.result="Match in progress";
+ let old=clone(state);const wasEnded=Boolean(state.ended);state.runs=0;state.wickets=0;state.legal=0;state.innings=1;state.target=null;state.firstScore=0;state.ended=false;state.result="Match in progress";
  let newD=[];
  for(const d0 of state.deliveries){
   let d={...d0};if(d.innings!==state.innings){} // kept for display
@@ -1293,7 +1749,9 @@ function recalc(){
    else{state.ended=true;break}
   }
  }
- state.deliveries=newD;state.result=state.ended?(state.runs>=state.target?state.team2+" won!":state.team1+" won!"):state.result;render()
+ state.deliveries=newD;state.result=state.ended?(state.runs>=state.target?state.team2+" won!":state.team1+" won!"):state.result;
+ if(state.ended&&!wasEnded){window.ssEndCricketTelemetry?.()}
+ render()
 }
 function calcStats(){
  let bat={},bowl={},oversMap={},partners=[],partRuns=0,partBalls=0,pair="",partnershipInnings=null;
@@ -1303,11 +1761,38 @@ function calcStats(){
    pair="";partRuns=0;partBalls=0;
   }
   partnershipInnings=d.innings;
-  let b=bat[d.striker] ||= {name:d.striker,runs:0,balls:0,fours:0,sixes:0,out:0};
-  let bo=bowl[d.bowler] ||= {name:d.bowler,runs:0,balls:0,wickets:0,wides:0,noballs:0};
+  const batterKey=d.strikerKey||("legacy-name:"+d.striker);
+const bowlerKey=d.bowlerKey||("legacy-name:"+d.bowler);
+
+let b=bat[batterKey] ||= {
+ name:d.striker,
+ playerKey:batterKey,
+ publicId:d.strikerPublicId||null,
+ rosterIndex:d.strikerRosterIndex??null,
+ runs:0,balls:0,fours:0,sixes:0,out:0,innings:[]
+};
+const nonStrikerKey=d.nonStrikerKey||("legacy-name:"+d.nonStriker);
+let ns=bat[nonStrikerKey] ||= {
+ name:d.nonStriker,
+ playerKey:nonStrikerKey,
+ publicId:d.nonStrikerPublicId||null,
+ rosterIndex:d.nonStrikerRosterIndex??null,
+ runs:0,balls:0,fours:0,sixes:0,out:0,innings:[]
+};
+if(!b.innings.includes(d.innings))b.innings.push(d.innings);
+if(!ns.innings.includes(d.innings))ns.innings.push(d.innings);
+
+let bo=bowl[bowlerKey] ||= {
+ name:d.bowler,
+ playerKey:bowlerKey,
+ publicId:d.bowlerPublicId||null,
+ rosterIndex:d.bowlerRosterIndex??null,
+ runs:0,balls:0,legalBalls:0,wickets:0,wides:0,noballs:0
+};
+  if(d.legal)bo.legalBalls++;
   if(d.kind==="run"){b.runs+=d.runs;b.balls++;bo.runs+=d.runs;bo.balls++;if(d.runs===4)b.fours++;if(d.runs===6)b.sixes++;if(d.runs===0){}}
   else if(d.kind==="wicket"){b.balls++;b.out++;bo.balls++;bo.wickets++;partRuns=0;partBalls=0}
-  else{bo.runs+=d.runs;if(d.extra==="WD"){bo.wides+=d.runs}else if(d.extra==="NB"){bo.noballs++;bo.balls++}else bo.balls++;if(d.extra==="NB"&&d.batterRuns)b.runs+=d.batterRuns;if(d.extra==="B"||d.extra==="LB"){}else if(d.extra==="NB"){} if(d.legal)b.balls++}
+  else{if(d.extra!=="B"&&d.extra!=="LB")bo.runs+=d.runs;if(d.extra==="WD"){bo.wides+=d.runs}else if(d.extra==="NB"){bo.noballs++;bo.balls++}else bo.balls++;if(d.extra==="NB"){if(d.batterRuns)b.runs+=d.batterRuns;b.balls++}else if(d.legal)b.balls++}
   if(!pair)pair=[d.striker,d.nonStriker].filter(Boolean).join(" & ");
   partRuns+=d.runs;partBalls+=d.legal?1:0;
   if(d.kind==="wicket"){
@@ -1450,7 +1935,7 @@ function updateCricketWinningChances(){
 }
 function render(){
  state.team1=team("team1");state.team2=team("team2");state.overs=overs();state.wicketsLimit=Number($("wicketLimit").value)||state.wicketsLimit;
- let battingTeam=state.innings===1?state.firstBattingTeam:(state.firstBattingTeam===1?2:1);
+ let battingTeam=getCricketBattingTeamNo();
   let batting=battingTeam===1?state.team1:state.team2,bowling=battingTeam===1?state.team2:state.team1;
  $("inningsBadge").textContent=state.innings===1?"1st INNINGS":"2nd INNINGS";$("battingInfo").textContent="🏏 "+batting+" batting • 🎯 "+bowling+" bowling";$("status").textContent=state.ended?"FINAL":state.started?"LIVE":"READY";
  $("score").innerHTML=state.runs+"/"+state.wickets+' <span>('+ballsText()+')</span>';
@@ -1471,7 +1956,12 @@ function render(){
  if($("striker").value&&$("strikerPick"))$("strikerPick").classList.remove("attention");
  if($("bowler").value&&$("bowlerPick"))$("bowlerPick").classList.remove("attention");
  updateCricketTossDetails();
- $("partnership").textContent=partnershipLive();$("currentOver").textContent=ballsText();$("result").textContent=state.result;$("overLabel").textContent="Over "+Math.floor(state.legal/6);
+ $("partnership").textContent=partnershipLive();$("currentOver").textContent=ballsText();$("result").textContent=state.result;
+ // Phase 3: start the finish flow only after the final winner message is rendered.
+ if(state.ended && /\bwon\b/i.test(String(state.result||""))){
+  requestAnimationFrame(()=>window.ssCricketMatchFinished?.());
+ }
+ $("overLabel").textContent="Over "+Math.floor(state.legal/6);
  renderHistory();renderTables(stats);renderPartnerships(stats);renderOvers(stats);showChart(window.chartMode||"runs");save()
 }
 function lastOverText(){let ds=state.deliveries.filter(d=>d.innings===state.innings);let start=Math.max(0,Math.floor(Math.max(0,state.legal-1)/6)*6);return ds.slice(-Math.min(6,ds.length)).map(d=>d.kind==="wicket"?"W":d.kind==="extra"?d.extra+(d.runs>1?d.runs:""):d.runs).join(" ")||"--"}
@@ -2232,6 +2722,13 @@ document.addEventListener("keydown",e=>{
   </button>
 
   <div id="googleSignInButton"></div>
+<div id="ssGoogleLoginStatus"
+     class="ssGoogleLoginStatus ssHidden"
+     role="status"
+     aria-live="polite">
+  <span class="ssGoogleSpinner"></span>
+  <span>Completing sign-in... Please wait.</span>
+</div>
 
   <p class="ssGoogleNote">
     Sign in with Google to create your SupShot account and save your player profile.
@@ -2439,6 +2936,9 @@ function closeAbout(){ $("aboutModal")?.classList.add("hidden"); }
   let ssAuthMode = "login";
   let ssCurrent = null;
   let ssMe = null;
+  let ssActiveStatsPlayer = null;
+  let ssActiveStatsData = null;
+  let ssActivePlayerRequests = [];
 
   const ssEl = id => document.getElementById(id);
   const ssRead = () => { try { return JSON.parse(localStorage.getItem(SS_KEY) || "null"); } catch (_) { return null; } };
@@ -2464,6 +2964,7 @@ function closeAbout(){ $("aboutModal")?.classList.add("hidden"); }
     return ssTelemetryQueue;
   };
   window.ssBeginCricketTelemetry = () => {
+    window.ssResetCricketFinishFlow?.();
     if (ssCurrent?.mode !== "account" || !ssApi()) return Promise.resolve(null);
     ssTelemetrySessionId = ""; ssTelemetrySequence = 0;
     ssTelemetryQueue = Promise.resolve(); ssTelemetryError = null; ssTelemetryEnded = false;
@@ -2561,64 +3062,82 @@ window.ssBackFromGuest = () => {
 
   // Initialize Google Sign-In button.
   window.ssInitializeGoogleSignIn = () => {
-    const button = document.getElementById("googleSignInButton");
+  const button = document.getElementById("googleSignInButton");
 
-    if (!button || !window.google?.accounts?.id) return;
-    if (button.dataset.initialized === "true") return;
+  if (!button || !window.google?.accounts?.id) return;
+  if (button.dataset.initialized === "true") return;
 
-    button.dataset.initialized = "true";
+  button.dataset.initialized = "true";
 
-    google.accounts.id.initialize({
-      client_id: "1064727286361-40680qir1qe8b44upjaksv1icphp7vp7.apps.googleusercontent.com",
+  google.accounts.id.initialize({
+    client_id: "1064727286361-40680qir1qe8b44upjaksv1icphp7vp7.apps.googleusercontent.com",
 
-      callback: async response => {
-        const api = ssApi();
+    callback: async response => {
+      const api = ssApi();
+      const choices = ssEl("ssIdentityChoices");
+      const status = ssEl("ssGoogleLoginStatus");
 
-        if (!api) {
-          ssMessage("Account service is still loading. Please try again.");
-          return;
-        }
-
-        try {
-          const result = await api.googleLogin(response.credential);
-          const me = await api.me();
-
-          ssMe = me;
-
-          const user = me.user || result.user || {};
-
-          ssCurrent = {
-            mode: "account",
-            userId: user.id || null,
-            email: user.email || "",
-            fullName: user.fullName || "",
-            photoUrl: user.photoUrl || "",
-            profileCompleted: Boolean(user.profileCompleted),
-            savedAt: Date.now()
-          };
-
-          ssWrite(ssCurrent);
-
-          ssEl("ssIdentityModal").classList.add("hidden");
-          ssUpdateProfileButton();
-
-                   if (!ssCurrent.profileCompleted) {
-            ssOpenCompleteProfile();
-          }
-        } catch (error) {
-          ssMessage(error.message || "Google sign-in failed. Please try again.");
-        }
+      if (!api) {
+        ssMessage("Account service is still loading. Please try again.");
+        return;
       }
-    });
 
-    google.accounts.id.renderButton(button, {
-      theme: "filled_black",
-      size: "large",
-      shape: "pill",
-      text: "continue_with",
-      width: 300
-    });
-  };
+      // Immediately show login progress.
+      choices.classList.add("ssSigningIn");
+      status.classList.remove("ssHidden");
+      ssMessage("");
+
+      try {
+        // Google login already returns the user details.
+        const result = await api.googleLogin(response.credential);
+
+        ssMe = null;
+
+        const user = result.user || {};
+
+        ssCurrent = {
+          mode: "account",
+          userId: user.id || null,
+          email: user.email || "",
+          username: user.username || "",
+          fullName: user.fullName || "",
+          photoUrl: user.photoUrl || "",
+          profileCompleted: Boolean(user.profileCompleted),
+          savedAt: Date.now()
+        };
+
+        ssWrite(ssCurrent);
+
+        status.classList.add("ssHidden");
+        choices.classList.remove("ssSigningIn");
+
+        ssEl("ssIdentityModal").classList.add("hidden");
+
+        ssUpdateProfileButton();
+
+        if (!ssCurrent.profileCompleted) {
+          ssOpenCompleteProfile();
+        }
+
+      } catch (error) {
+        status.classList.add("ssHidden");
+        choices.classList.remove("ssSigningIn");
+
+        ssMessage(
+          error.message || "Google sign-in failed. Please try again."
+        );
+      }
+    }
+  });
+
+  google.accounts.id.renderButton(button, {
+    theme: "filled_black",
+    size: "large",
+    shape: "pill",
+    text: "continue_with",
+    width: 300
+  });
+};
   window.ssOpenCompleteProfile = () => {
     if (!ssCurrent) return;
 
@@ -3108,52 +3627,320 @@ ssEl("ssProfileModal").classList.add("hidden");
     }
   };
 
-  window.ssClosePlayerStats = () => ssEl("ssPlayerStatsModal").classList.add("hidden");
+  const ssStatsModalIds = [
+    "ssPlayerStatsModal", "ssCricketStatsModal", "ssBattingStatsModal",
+    "ssBowlingStatsModal", "ssPlayerRequestsModal", "ssPlayerRequestDetailModal"
+  ];
+  const ssStatsEscape = value => String(value ?? "").replace(/[&<>"']/g, ch => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+  }[ch]));
+  function ssHideStatsModals() {
+    ssStatsModalIds.forEach(id => ssEl(id)?.classList.add("hidden"));
+  }
+  function ssShowStatsModal(id) {
+    ssHideStatsModals();
+    ssEl(id)?.classList.remove("hidden");
+  }
+  function ssCricketStats() {
+    return ssActiveStatsData?.careerStats?.cricket || {};
+  }
+  function ssAddMetricGrid(host, metrics) {
+    const grid = document.createElement("div");
+    grid.className = "ssProfileGrid";
+    for (const [label, value] of metrics) {
+      const tile = document.createElement("div");
+      tile.className = "ssProfileTile";
+      const small = document.createElement("small");
+      small.textContent = label;
+      const strong = document.createElement("strong");
+      strong.textContent = String(value);
+      tile.append(small, strong);
+      grid.appendChild(tile);
+    }
+    host.replaceChildren(grid);
+  }
+  function ssRenderPlayerStatsMain() {
+    const player = ssActiveStatsData?.player;
+    const host = ssEl("ssPlayerStatsContent");
+    if (!player || !host) return;
+    host.replaceChildren();
+
+    const header = document.createElement("div");
+    header.style.cssText = "display:flex;align-items:center;gap:12px;margin:4px 0 16px;flex-wrap:wrap";
+    const identity = document.createElement("div");
+    identity.style.cssText = "display:flex;align-items:center;gap:11px;flex:1;min-width:180px";
+    const photo = document.createElement("img");
+    photo.alt = "Player profile";
+    photo.src = player.photoUrl || "";
+    photo.style.cssText = "width:64px;height:64px;object-fit:cover;border-radius:50%;background:var(--panel2);";
+    if (!player.photoUrl) photo.style.display = "none";
+    const avatar = document.createElement("div");
+    avatar.textContent = "👤";
+    avatar.style.cssText = "width:64px;height:64px;border-radius:50%;background:var(--panel2);display:grid;place-items:center;font-size:28px;";
+    if (player.photoUrl) avatar.style.display = "none";
+    const details = document.createElement("div");
+    const name = document.createElement("strong");
+    name.textContent = player.displayName || "Player";
+    name.style.display = "block";
+    const username = document.createElement("small");
+    username.className = "muted";
+    username.textContent = player.username ? `@${player.username}` : player.publicId;
+    details.append(name, username);
+    identity.append(photo, avatar, details);
+
+    const requestButton = document.createElement("button");
+    requestButton.type = "button";
+    requestButton.className = "btn";
+    const count = ssActivePlayerRequests.length;
+    requestButton.textContent = count ? `Requests (${count})` : "Requests (0)";
+    requestButton.style.cssText = `color:#fff;background:${count ? "#c93643" : "#168653"};border-color:${count ? "#c93643" : "#168653"};white-space:nowrap`;
+    requestButton.addEventListener("click", window.ssOpenPlayerRequests);
+    header.append(identity, requestButton);
+    host.appendChild(header);
+
+    const sportHeading = document.createElement("h3");
+    sportHeading.textContent = "Select Sport";
+    host.appendChild(sportHeading);
+    const sports = [
+      ["Cricket", "cricket"], ["Football", "football"], ["Basketball", "basketball"],
+      ["Badminton", "badminton"], ["Table Tennis", "table_tennis"]
+    ];
+    const buttons = document.createElement("div");
+    buttons.className = "ssProfileGrid";
+    for (const [label, sport] of sports) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "btn";
+      button.textContent = label;
+      button.addEventListener("click", () => {
+        if (sport === "cricket") ssOpenCricketStats();
+        else {
+          const message = document.createElement("p");
+          message.textContent = "We will activate this feature in next update !!";
+          message.style.cssText = "color:#ff5555;font-weight:700;margin-top:14px";
+          host.querySelector(".ssSportNotice")?.remove();
+          message.className = "ssSportNotice";
+          host.appendChild(message);
+        }
+      });
+      buttons.appendChild(button);
+    }
+    host.appendChild(buttons);
+  }
+
+  async function ssRefreshPlayerStatsData() {
+    if (!ssActiveStatsPlayer?.publicId) return;
+    const [playerResult, inboxResult] = await Promise.all([
+      ssApi().getPlayer(ssActiveStatsPlayer.publicId),
+      ssApi().getMatchInbox()
+    ]);
+    ssActiveStatsData = playerResult;
+    const wantedId = String(playerResult.player?.publicId || ssActiveStatsPlayer.publicId).toLowerCase();
+    ssActivePlayerRequests = [];
+    for (const match of (inboxResult.matches || [])) {
+      for (const participant of (match.participants || [])) {
+        if (participant.isMine && !participant.playerDecision && String(participant.publicId || "").toLowerCase() === wantedId) {
+          ssActivePlayerRequests.push({ match, player: participant });
+        }
+      }
+    }
+  }
+
+  window.ssClosePlayerStats = () => ssHideStatsModals();
+  window.ssBackToPlayerStats = () => ssShowStatsModal("ssPlayerStatsModal");
+  window.ssBackToCricketStats = () => ssShowStatsModal("ssCricketStatsModal");
+  window.ssBackToPlayerRequests = () => window.ssOpenPlayerRequests();
+
+  window.ssOpenCricketStats = () => {
+    ssEl("ssCricketStatsHeading").textContent = `Cricket · ${ssActiveStatsData?.player?.displayName || "Player"}`;
+    ssShowStatsModal("ssCricketStatsModal");
+  };
+
+  window.ssOpenCricketCategory = category => {
+    const stats = ssCricketStats();
+    const playerName = ssActiveStatsData?.player?.displayName || "Player";
+    if (category === "batting") {
+      const runs = Number(stats.runs || 0);
+      const balls = Number(stats.balls || 0);
+      const outs = Number(stats.outs || 0);
+      const innings = Number(stats.battingInnings || 0);
+      const strikeRate = balls ? (runs * 100 / balls).toFixed(2) : "0.00";
+      const average = outs ? (runs / outs).toFixed(2) : (runs ? "Not out" : "—");
+      ssEl("ssBattingStatsHeading").textContent = `Batting · ${playerName}`;
+      ssAddMetricGrid(ssEl("ssBattingStatsContent"), [
+        ["Total runs scored", runs], ["Total balls faced", balls], ["Times out", outs],
+        ["Total innings", innings], ["Strike rate", strikeRate], ["Batting average", average]
+      ]);
+      if (stats.legacyStatsIncomplete) {
+        const note = document.createElement("p");
+        note.className = "muted";
+        note.textContent = "Some older matches were saved before detailed batting and bowling stats were tracked.";
+        ssEl("ssBattingStatsContent").appendChild(note);
+      }
+      ssShowStatsModal("ssBattingStatsModal");
+      return;
+    }
+    const ballsBowled = Number(stats.ballsBowled ?? Math.round(Number(stats.overs || 0) * 6));
+    const runsConceded = Number(stats.runsConceded || 0);
+    const wickets = Number(stats.wickets || 0);
+    const overs = `${Math.floor(ballsBowled / 6)}.${ballsBowled % 6}`;
+    const economy = ballsBowled ? (runsConceded / (ballsBowled / 6)).toFixed(2) : "0.00";
+    const average = wickets ? (runsConceded / wickets).toFixed(2) : "—";
+    ssEl("ssBowlingStatsHeading").textContent = `Bowling · ${playerName}`;
+    ssAddMetricGrid(ssEl("ssBowlingStatsContent"), [
+      ["Total balls bowled", ballsBowled], ["Overs", overs], ["Total wickets", wickets],
+      ["Total runs conceded", runsConceded], ["Economy", economy], ["Bowling average", average]
+    ]);
+    if (stats.legacyStatsIncomplete) {
+      const note = document.createElement("p");
+      note.className = "muted";
+      note.textContent = "Some older matches were saved before detailed batting and bowling stats were tracked.";
+      ssEl("ssBowlingStatsContent").appendChild(note);
+    }
+    ssShowStatsModal("ssBowlingStatsModal");
+  };
+
+  window.ssOpenPlayerRequests = () => {
+    const host = ssEl("ssPlayerRequestsContent");
+    host.replaceChildren();
+    ssEl("ssPlayerRequestsHeading").textContent = `Requests · ${ssActiveStatsData?.player?.displayName || "Player"}`;
+    if (!ssActivePlayerRequests.length) {
+      host.textContent = "No one added you in any matches, Check later";
+      ssShowStatsModal("ssPlayerRequestsModal");
+      return;
+    }
+    ssActivePlayerRequests.forEach(request => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "btn";
+      button.style.cssText = "display:flex;width:100%;justify-content:space-between;align-items:center;margin:8px 0;text-align:left";
+      const label = document.createElement("span");
+      label.textContent = request.match.code;
+      const player = document.createElement("small");
+      player.className = "muted";
+      player.textContent = request.player.displayName || "Player";
+      button.append(label, player);
+      button.addEventListener("click", () => ssOpenPlayerRequestDetail(request));
+      host.appendChild(button);
+    });
+    ssShowStatsModal("ssPlayerRequestsModal");
+  };
+
+  window.ssOpenPlayerRequestDetail = request => {
+    const host = ssEl("ssPlayerRequestDetailContent");
+    const { match, player } = request;
+    host.replaceChildren();
+    ssEl("ssPlayerRequestDetailHeading").textContent = `Match ${match.code}`;
+
+    const identity = document.createElement("div");
+    identity.style.cssText = "display:flex;align-items:center;gap:12px;margin:8px 0 14px";
+    if (player.photoUrl) {
+      const photo = document.createElement("img");
+      photo.src = player.photoUrl;
+      photo.alt = "Player profile";
+      photo.style.cssText = "width:58px;height:58px;border-radius:50%;object-fit:cover";
+      identity.appendChild(photo);
+    }
+    const info = document.createElement("div");
+    const name = document.createElement("strong");
+    name.textContent = player.displayName || "Player";
+    const username = document.createElement("div");
+    username.className = "muted";
+    username.textContent = player.username ? `@${player.username}` : player.publicId;
+    info.append(name, username);
+    identity.appendChild(info);
+    host.appendChild(identity);
+
+    const matchInfo = document.createElement("p");
+    matchInfo.textContent = `${match.title} · ${match.sport} · ${match.completedAt ? new Date(match.completedAt).toLocaleString() : "Date unavailable"}`;
+    host.appendChild(matchInfo);
+
+    const result = match.result || {};
+    const scorecard = document.createElement("section");
+    scorecard.className = "ssProfileTile";
+    const scoreHeading = document.createElement("h3");
+    scoreHeading.textContent = "Match scorecard summary";
+    const score = document.createElement("p");
+    const scoreParts = [];
+    if (result.firstInningsRuns !== undefined || result.currentRuns !== undefined) {
+      if (result.team1) scoreParts.push(`${result.team1}: ${result.firstInningsRuns ?? "—"}`);
+      if (result.team2) scoreParts.push(`${result.team2}: ${result.currentRuns ?? "—"}/${result.wickets ?? "—"}`);
+      if (result.overs !== undefined) scoreParts.push(`Overs: ${result.overs}`);
+    } else if (result.scoreA !== undefined || result.scoreB !== undefined) {
+      scoreParts.push(`${result.team1 || "Team A"}: ${result.scoreA ?? 0}`);
+      scoreParts.push(`${result.team2 || "Team B"}: ${result.scoreB ?? 0}`);
+    } else if (result.pointsA !== undefined || result.pointsB !== undefined) {
+      scoreParts.push(`${result.player1 || "Player 1"}: ${result.pointsA ?? 0}`);
+      scoreParts.push(`${result.player2 || "Player 2"}: ${result.pointsB ?? 0}`);
+      if (result.gamesA !== undefined || result.gamesB !== undefined) scoreParts.push(`Games: ${result.gamesA ?? 0}-${result.gamesB ?? 0}`);
+    }
+    if (result.result) scoreParts.push(result.result);
+    score.textContent = scoreParts.length ? scoreParts.join(" · ") : "Score summary was not included with this match.";
+    scorecard.append(scoreHeading, score);
+    host.appendChild(scorecard);
+
+    const stats = player.stats || {};
+    const addGroup = (heading, pairs) => {
+      const section = document.createElement("section");
+      section.className = "ssProfileTile";
+      section.style.marginTop = "10px";
+      const title = document.createElement("h3");
+      title.textContent = heading;
+      const lines = document.createElement("p");
+      lines.textContent = pairs.map(([label, key]) => `${label}: ${Number(stats[key] || 0)}`).join(" · ");
+      section.append(title, lines);
+      host.appendChild(section);
+    };
+    addGroup("Batting statistics", [["Runs", "runs"], ["Balls faced", "balls"], ["Fours", "fours"], ["Sixes", "sixes"], ["Times out", "outs"]]);
+    addGroup("Bowling statistics", [["Legal balls bowled", "ballsBowled"], ["Runs conceded", "runsConceded"], ["Wickets", "wickets"]]);
+
+    const actions = document.createElement("div");
+    actions.className = "modalActions";
+    const accept = document.createElement("button");
+    accept.type = "button";
+    accept.className = "btn primary";
+    accept.textContent = "Accept";
+    const decline = document.createElement("button");
+    decline.type = "button";
+    decline.className = "btn danger";
+    decline.textContent = "Decline";
+    const respond = async decision => {
+      if (accept.disabled || decline.disabled) return;
+      accept.disabled = true;
+      decline.disabled = true;
+      try {
+        await ssApi().verifyPlayerStats(match.code, player.playerId, decision, "");
+        await ssRefreshPlayerStatsData();
+        ssRenderPlayerStatsMain();
+        window.ssOpenPlayerRequests();
+      } catch (error) {
+        const message = document.createElement("p");
+        message.style.color = "#ff7777";
+        message.textContent = error.message || "Could not submit your decision.";
+        host.appendChild(message);
+        accept.disabled = false;
+        decline.disabled = false;
+      }
+    };
+    accept.addEventListener("click", () => respond("confirm"));
+    decline.addEventListener("click", () => respond("dispute"));
+    actions.append(accept, decline);
+    host.appendChild(actions);
+    ssShowStatsModal("ssPlayerRequestDetailModal");
+  };
 
   async function ssViewPlayerStats(publicId) {
     if (!publicId) return;
-    const modal = ssEl("ssPlayerStatsModal");
+    ssActiveStatsPlayer = { publicId };
     const host = ssEl("ssPlayerStatsContent");
-    ssEl("ssPlayerStatsHeading").textContent = "Player Statistics · " + publicId;
     host.textContent = "Loading player statistics…";
+    ssEl("ssPlayerStatsHeading").textContent = "Player Statistics";
     ssCloseProfile();
-    modal.classList.remove("hidden");
+    ssShowStatsModal("ssPlayerStatsModal");
     try {
-      const result = await ssApi().getPlayer(publicId);
-      const stats = result.careerStats || {};
-      host.replaceChildren();
-      if (!Object.keys(stats).length) {
-        const empty = document.createElement("p");
-        empty.textContent = "No verified career statistics yet.";
-        host.appendChild(empty);
-      }
-      for (const [sport, values] of Object.entries(stats)) {
-        const section = document.createElement("section");
-        section.className = "ssProfileTile";
-        section.style.margin = "10px 0";
-        const heading = document.createElement("h3");
-        heading.textContent = sport.replaceAll("_", " ").replace(/\b\w/g, c => c.toUpperCase());
-        section.appendChild(heading);
-        const grid = document.createElement("div");
-        grid.className = "ssProfileGrid";
-        for (const [key, value] of Object.entries(values)) {
-          const tile = document.createElement("div");
-          tile.className = "ssProfileTile";
-          const label = document.createElement("small");
-          label.textContent = key.replace(/([A-Z])/g, " $1");
-          const number = document.createElement("strong");
-          number.textContent = String(value);
-          tile.append(label, number);
-          grid.appendChild(tile);
-        }
-        section.appendChild(grid);
-        host.appendChild(section);
-      }
-      const history = document.createElement("p");
-      history.className = "muted";
-      history.style.marginTop = "12px";
-      history.textContent = "Verified matches: " + (result.matches || []).filter(match => match.status === "verified").length;
-      host.appendChild(history);
+      await ssRefreshPlayerStatsData();
+      ssActiveStatsPlayer = ssActiveStatsData.player;
+      ssRenderPlayerStatsMain();
     } catch (error) {
       host.textContent = error.message || "Could not load player statistics.";
     }

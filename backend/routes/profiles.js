@@ -6,7 +6,7 @@ const googleClient = new OAuth2Client();
 
 const SESSION_DAYS = 14;
 const SPORT_STATS = {
-    cricket: ["runs", "balls", "fours", "sixes", "wickets", "catches", "runOuts", "overs", "maidens"],
+    cricket: ["runs", "balls", "fours", "sixes", "outs", "battingInnings", "wickets", "ballsBowled", "runsConceded", "catches", "runOuts", "overs", "maidens"],
     football: ["goals", "assists", "shots", "yellowCards", "redCards", "minutes", "saves"],
     basketball: ["points", "rebounds", "assists", "steals", "blocks", "fouls"],
     badminton: ["points", "gamesWon"],
@@ -170,40 +170,45 @@ async function expirePendingMatches(db) {
                 AND completed_at IS NOT NULL AND completed_at <= ?`,
         args: [cutoff]
     });
+
     for (const match of stale.rows) {
-        const updated = await db.execute({
-            sql: `UPDATE matches SET status = 'disputed'
-                  WHERE id = ? AND status = 'pending_verification'`,
+        const pendingPlayers = await db.execute({
+            sql: `SELECT p.id AS player_id, p.owner_user_id
+                  FROM match_participants mp
+                  JOIN player_profiles p ON p.id = mp.player_id
+                  LEFT JOIN match_player_verifications v
+                    ON v.match_id = mp.match_id AND v.player_id = p.id
+                  WHERE mp.match_id = ? AND p.owner_user_id IS NOT NULL
+                    AND v.id IS NULL`,
             args: [match.id]
         });
-        if (Number(updated.rowsAffected || 0) === 1) {
-            await writeAudit(db, null, 'match', match.id, 'verification_expired', {
-                publicCode: match.public_code,
-                reason: 'No required verification was received within 10 days'
+
+        for (const player of pendingPlayers.rows) {
+            await db.execute({
+                sql: `INSERT OR IGNORE INTO match_player_verifications
+                      (id, match_id, player_id, user_id, decision, note)
+                      VALUES (?, ?, ?, ?, 'dispute', ?)`,
+                args: [uid(), match.id, player.player_id, player.owner_user_id,
+                    'No response within 10 days; this stats request expired.']
             });
         }
+
+        const status = await finalizeMatchIfReady(db, match.id);
+        await writeAudit(db, null, 'match', match.id, 'player_approval_expired', {
+            publicCode: match.public_code,
+            expiredPlayerCount: pendingPlayers.rows.length,
+            finalStatus: status
+        });
     }
 }
 
 async function finalizeMatchIfReady(db, matchId) {
     const matchResult = await db.execute({
-        sql: `SELECT id, verifier_user_id, status FROM matches WHERE id = ?`,
+        sql: `SELECT id, status FROM matches WHERE id = ?`,
         args: [matchId]
     });
-    if (!matchResult.rows.length || matchResult.rows[0].status !== 'pending_verification') return 'pending_verification';
-    const match = matchResult.rows[0];
-
-    if (!match.verifier_user_id) return 'provisional';
-
-    const captain = await db.execute({
-        sql: `SELECT decision FROM match_verifications
-              WHERE match_id = ? AND user_id = ? LIMIT 1`,
-        args: [matchId, match.verifier_user_id]
-    });
-    if (!captain.rows.length) return 'pending_verification';
-    if (captain.rows[0].decision === 'dispute') {
-        await db.execute({ sql: `UPDATE matches SET status = 'disputed', verified_at = NULL WHERE id = ?`, args: [matchId] });
-        return 'disputed';
+    if (!matchResult.rows.length || matchResult.rows[0].status !== 'pending_verification') {
+        return matchResult.rows[0]?.status || 'pending_verification';
     }
 
     const missing = await db.execute({
@@ -213,17 +218,41 @@ async function finalizeMatchIfReady(db, matchId) {
               LEFT JOIN match_player_verifications v
                 ON v.match_id = mp.match_id AND v.player_id = p.id
               WHERE mp.match_id = ? AND p.owner_user_id IS NOT NULL
-                AND (v.id IS NULL OR v.decision <> 'confirm')`,
+                AND v.id IS NULL`,
         args: [matchId]
     });
     if (missing.rows.length) return 'pending_verification';
 
-    await db.execute({
-        sql: `UPDATE matches SET status = 'verified', verified_at = ?
-              WHERE id = ? AND status = 'pending_verification'`,
-        args: [nowIso(), matchId]
+    const approvals = await db.execute({
+        sql: `SELECT COUNT(*) AS approved_count
+              FROM match_participants mp
+              JOIN player_profiles p ON p.id = mp.player_id
+              JOIN match_player_verifications v
+                ON v.match_id = mp.match_id AND v.player_id = p.id
+              WHERE mp.match_id = ? AND p.owner_user_id IS NOT NULL
+                AND v.decision = 'confirm'`,
+        args: [matchId]
     });
-    return 'verified';
+    const ownedPlayers = await db.execute({
+        sql: `SELECT COUNT(*) AS owned_count
+              FROM match_participants mp
+              JOIN player_profiles p ON p.id = mp.player_id
+              WHERE mp.match_id = ? AND p.owner_user_id IS NOT NULL`,
+        args: [matchId]
+    });
+
+    // A decline only blocks that player's own stats. Other players who accepted
+    // still receive their stats once every required player has responded.
+    const hasApprovedStats = Number(approvals.rows[0]?.approved_count || 0) > 0;
+    const hasOwnedPlayers = Number(ownedPlayers.rows[0]?.owned_count || 0) > 0;
+    const finalStatus = hasApprovedStats || !hasOwnedPlayers ? 'verified' : 'disputed';
+
+    await db.execute({
+        sql: `UPDATE matches SET status = ?, verified_at = ?
+              WHERE id = ? AND status = 'pending_verification'`,
+        args: [finalStatus, finalStatus === 'verified' ? nowIso() : null, matchId]
+    });
+    return finalStatus;
 }
 
 // Login or register using a verified Google ID token.
@@ -469,8 +498,12 @@ router.post("/auth/logout", requireAuth, async (req, res) => {
 router.get("/me", requireAuth, async (req, res) => {
     try {
         const result = await getDb(req).execute({
-            sql: `SELECT id, public_id, display_name, is_claimed, created_at
-                  FROM player_profiles WHERE owner_user_id = ? ORDER BY created_at DESC`,
+            sql: `SELECT p.id, p.public_id, p.display_name,
+             p.is_claimed, p.created_at,
+             u.photo_url AS photo_url
+      FROM player_profiles p
+      LEFT JOIN users u ON u.id = p.owner_user_id
+      WHERE p.owner_user_id = ?`,
             args: [req.user.id]
         });
         res.json({ success: true, user: req.user, players: result.rows });
@@ -727,6 +760,29 @@ router.delete("/players/:publicId", requireAuth, async (req, res) => {
 
         const playerId = found.rows[0].id;
 
+        // Unlinking a profile must not silently turn its outstanding account
+        // approvals into guest-player auto-approvals.
+        const pendingMatches = await db.execute({
+            sql: `SELECT m.id AS match_id
+                  FROM match_participants mp
+                  JOIN matches m ON m.id = mp.match_id
+                  LEFT JOIN match_player_verifications v
+                    ON v.match_id = mp.match_id AND v.player_id = mp.player_id
+                  WHERE mp.player_id = ? AND m.status = 'pending_verification'
+                    AND v.id IS NULL`,
+            args: [playerId]
+        });
+        for (const pending of pendingMatches.rows) {
+            await db.execute({
+                sql: `INSERT OR IGNORE INTO match_player_verifications
+                      (id, match_id, player_id, user_id, decision, note)
+                      VALUES (?, ?, ?, ?, 'dispute', ?)`,
+                args: [uid(), pending.match_id, playerId, req.user.id,
+                    'Player profile was unlinked before this stats request was answered.']
+            });
+            await finalizeMatchIfReady(db, pending.match_id);
+        }
+
         await db.execute({
             sql: `UPDATE player_profiles
                   SET owner_user_id = NULL, is_claimed = 0
@@ -760,32 +816,73 @@ router.get("/players/:publicId", async (req, res) => {
     try {
         const db = getDb(req);
         await expirePendingMatches(db);
+
         const found = await db.execute({
-            sql: `SELECT id, public_id, display_name, is_claimed, created_at
-                  FROM player_profiles WHERE public_id = ? COLLATE NOCASE`,
+            sql: `SELECT p.id, p.public_id, p.display_name,
+                        p.is_claimed, p.created_at,
+                        u.username AS username,
+                        u.photo_url AS photo_url
+                 FROM player_profiles p
+                 LEFT JOIN users u ON u.id = p.owner_user_id
+                 WHERE p.public_id = ? COLLATE NOCASE`,
             args: [req.params.publicId]
         });
-        if (!found.rows.length) return res.status(404).json({ success: false, error: "Player not found" });
+
+        if (!found.rows.length) {
+            return res.status(404).json({
+                success: false,
+                error: "Player not found"
+            });
+        }
 
         const player = found.rows[0];
+
         const matchRows = await db.execute({
-            sql: `SELECT m.public_code, m.sport, m.title, m.status, m.completed_at,
-                         mp.team_key, mp.stats_json
-                  FROM match_participants mp JOIN matches m ON m.id = mp.match_id
-                  WHERE mp.player_id = ? AND m.status <> 'disputed'
-                  ORDER BY m.created_at DESC LIMIT 50`,
+            sql: `SELECT m.public_code, m.sport, m.title, m.status,
+                         m.completed_at, mp.team_key, mp.stats_json,
+                         v.decision AS player_decision, p.owner_user_id
+                  FROM match_participants mp
+                  JOIN matches m ON m.id = mp.match_id
+                  JOIN player_profiles p ON p.id = mp.player_id
+                  LEFT JOIN match_player_verifications v
+                    ON v.match_id = mp.match_id AND v.player_id = p.id
+                  WHERE mp.player_id = ?
+                    AND m.status IN ('pending_verification','verified')
+                  ORDER BY m.created_at DESC`,
             args: [player.id]
         });
 
         const careerStats = {};
+
         for (const row of matchRows.rows) {
-            if (row.status !== "verified") continue;
-            if (!careerStats[row.sport]) careerStats[row.sport] = { matches: 0 };
+            const playerApproved = row.player_decision === "confirm" ||
+                (!row.owner_user_id && !row.player_decision);
+            if (row.status === "disputed" || !playerApproved) continue;
+
+            if (!careerStats[row.sport]) {
+                careerStats[row.sport] = { matches: 0 };
+            }
+
             careerStats[row.sport].matches += 1;
+
             const stats = JSON.parse(row.stats_json || "{}");
+            // Older saved cricket records predate these dedicated fields.
+            if (row.sport === "cricket") {
+                if (typeof stats.outs !== "number" || typeof stats.runsConceded !== "number") {
+                    careerStats.cricket.legacyStatsIncomplete = true;
+                }
+                if (typeof stats.ballsBowled !== "number" && typeof stats.overs === "number") {
+                    stats.ballsBowled = Math.round(stats.overs * 6);
+                }
+                if (typeof stats.battingInnings !== "number") {
+                    stats.battingInnings = (Number(stats.balls || 0) > 0 || Number(stats.runs || 0) > 0) ? 1 : 0;
+                }
+            }
+
             for (const [key, value] of Object.entries(stats)) {
                 if (typeof value === "number") {
-                    careerStats[row.sport][key] = (careerStats[row.sport][key] || 0) + value;
+                    careerStats[row.sport][key] =
+                        (careerStats[row.sport][key] || 0) + value;
                 }
             }
         }
@@ -793,8 +890,11 @@ router.get("/players/:publicId", async (req, res) => {
         res.json({
             success: true,
             player: {
+                id: player.id,
                 publicId: player.public_id,
                 displayName: player.display_name,
+                username: player.username || null,
+                photoUrl: player.photo_url || null,
                 isClaimed: Boolean(player.is_claimed),
                 createdAt: player.created_at
             },
@@ -806,14 +906,23 @@ router.get("/players/:publicId", async (req, res) => {
                 status: row.status,
                 completedAt: row.completed_at,
                 team: row.team_key,
-                stats: row.status === "verified" ? JSON.parse(row.stats_json || "{}") : {}
+                stats: row.status !== "disputed" &&
+                    (row.player_decision === "confirm" ||
+                     (!row.owner_user_id && !row.player_decision))
+                    ? JSON.parse(row.stats_json || "{}")
+                    : {}
             }))
         });
+
     } catch (error) {
         console.error("Public player lookup error:", error.message);
-        res.status(500).json({ success: false, error: "Could not load player profile" });
+        res.status(500).json({
+            success: false,
+            error: "Could not load player profile"
+        });
     }
 });
+
 
 // ===== Server-side cricket telemetry =====
 
@@ -937,52 +1046,82 @@ router.post("/matches", requireAuth, async (req, res) => {
         const sport = String(req.body.sport || "");
         const title = String(req.body.title || "Friendly match").trim().slice(0, 80) || "Friendly match";
         const participants = req.body.participants;
-        let verifierUserId = req.body.verifierUserId ? String(req.body.verifierUserId) : null;
-        const verifierPlayerPublicId = String(req.body.verifierPlayerPublicId || "").trim();
 
-        if (!verifierUserId && verifierPlayerPublicId) {
-            const verifierPlayer = await db.execute({
-                sql: `SELECT owner_user_id FROM player_profiles
-                      WHERE public_id = ? COLLATE NOCASE LIMIT 1`,
-                args: [verifierPlayerPublicId]
+        if (!SPORT_STATS[sport]) {
+            return res.status(400).json({ success: false, error: "Unsupported sport" });
+        }
+        const minimumParticipants = sport === "cricket" ? 0 : 2;
+        if (!Array.isArray(participants) || participants.length < minimumParticipants || participants.length > 60) {
+            return res.status(400).json({
+                success: false,
+                error: sport === "cricket"
+                    ? "A cricket match can include zero or more registered SupShot players"
+                    : "A match needs 2–60 participants"
             });
-            if (!verifierPlayer.rows.length || !verifierPlayer.rows[0].owner_user_id) {
-                return res.status(400).json({
-                    success: false,
-                    error: "The opposing captain's Player ID is not linked to a SupShot account"
-                });
-            }
-            verifierUserId = verifierPlayer.rows[0].owner_user_id;
-        }
-
-        if (!SPORT_STATS[sport]) return res.status(400).json({ success: false, error: "Unsupported sport" });
-        if (!Array.isArray(participants) || participants.length < 2 || participants.length > 60) {
-            return res.status(400).json({ success: false, error: "A match needs 2–60 participants" });
-        }
-        if (verifierUserId === req.user.id) {
-            return res.status(400).json({ success: false, error: "Verifier must be a different account" });
         }
 
         const seenPlayers = new Set();
         const cleanedParticipants = [];
+
         for (const participant of participants) {
-            if (!participant || typeof participant.playerId !== "string" || !validDisplayName(String(participant.teamKey || ""))) {
-                return res.status(400).json({ success: false, error: "Each participant needs a valid playerId and teamKey" });
+            if (!participant || !validDisplayName(String(participant.teamKey || ""))) {
+                return res.status(400).json({ success: false, error: "Each participant needs a valid team" });
             }
-            if (seenPlayers.has(participant.playerId)) {
+
+            const suppliedPublicId = typeof participant.playerPublicId === "string"
+                ? participant.playerPublicId.trim()
+                : "";
+            const suppliedPlayerId = typeof participant.playerId === "string"
+                ? participant.playerId.trim()
+                : "";
+
+            let profile = null;
+            if (suppliedPublicId) {
+                const byPublicId = await db.execute({
+                    sql: `SELECT id, public_id, owner_user_id
+                          FROM player_profiles
+                          WHERE public_id = ? COLLATE NOCASE LIMIT 1`,
+                    args: [suppliedPublicId]
+                });
+                if (byPublicId.rows.length) profile = byPublicId.rows[0];
+            }
+            if (suppliedPlayerId) {
+                const byInternalId = await db.execute({
+                    sql: `SELECT id, public_id, owner_user_id
+                          FROM player_profiles WHERE id = ? LIMIT 1`,
+                    args: [suppliedPlayerId]
+                });
+                if (!byInternalId.rows.length) {
+                    return res.status(400).json({ success: false, error: "Unknown player in match roster" });
+                }
+                if (profile && profile.id !== byInternalId.rows[0].id) {
+                    return res.status(400).json({ success: false, error: "Player ID does not match the selected profile" });
+                }
+                profile = byInternalId.rows[0];
+            }
+
+            if (!profile) {
+                return res.status(400).json({
+                    success: false,
+                    error: suppliedPublicId ? "Unknown registered player" : "A registered player ID is required"
+                });
+            }
+
+            if (sport === "cricket" && (!suppliedPublicId || !profile.owner_user_id)) {
+                return res.status(400).json({
+                    success: false,
+                    error: "Cricket stats can only be sent to a SupShot player profile linked to an account"
+                });
+            }
+
+            if (seenPlayers.has(profile.id)) {
                 return res.status(400).json({ success: false, error: "A player cannot appear twice in the same match" });
             }
-            seenPlayers.add(participant.playerId);
-            const playerExists = await db.execute({
-                sql: "SELECT id FROM player_profiles WHERE id = ?",
-                args: [participant.playerId]
-            });
-            if (!playerExists.rows.length) {
-                return res.status(400).json({ success: false, error: "Unknown player in match roster" });
-            }
+            seenPlayers.add(profile.id);
+
             cleanedParticipants.push({
                 id: uid(),
-                playerId: participant.playerId,
+                playerId: profile.id,
                 teamKey: String(participant.teamKey).trim(),
                 stats: cleanStats(sport, participant.stats || {})
             });
@@ -990,12 +1129,11 @@ router.post("/matches", requireAuth, async (req, res) => {
 
         const matchId = uid();
         const publicCode = `M-${randomCode(6)}`;
-        const initialStatus = verifierUserId ? "draft" : "provisional";
         const statements = [{
             sql: `INSERT INTO matches
-                  (id, public_code, sport, title, created_by_user_id, verifier_user_id, status)
-                  VALUES (?, ?, ?, ?, ?, ?, ?)`,
-            args: [matchId, publicCode, sport, title, req.user.id, verifierUserId, initialStatus]
+                  (id, public_code, sport, title, created_by_user_id, status)
+                  VALUES (?, ?, ?, ?, ?, 'draft')`,
+            args: [matchId, publicCode, sport, title, req.user.id]
         }];
         for (const participant of cleanedParticipants) {
             statements.push({
@@ -1010,7 +1148,7 @@ router.post("/matches", requireAuth, async (req, res) => {
 
         res.status(201).json({
             success: true,
-            match: { id: matchId, code: publicCode, sport, status: initialStatus }
+            match: { id: matchId, code: publicCode, sport, status: "draft" }
         });
     } catch (error) {
         console.error("Match creation error:", error.message);
@@ -1022,7 +1160,7 @@ router.post("/matches/:code/submit", requireAuth, async (req, res) => {
     try {
         const db = getDb(req);
         const found = await db.execute({
-            sql: `SELECT id, sport, created_by_user_id, verifier_user_id, status
+            sql: `SELECT id, sport, created_by_user_id, status
                   FROM matches WHERE public_code = ?`,
             args: [req.params.code]
         });
@@ -1035,6 +1173,15 @@ router.post("/matches/:code/submit", requireAuth, async (req, res) => {
             return res.status(403).json({ success: false, error: "Only the match creator can submit it" });
         }
         if (!["draft", "provisional"].includes(match.status)) {
+            if (["pending_verification", "verified", "disputed"].includes(match.status)) {
+                return res.json({
+                    success: true,
+                    status: match.status,
+                    accepted: match.status !== "disputed",
+                    alreadySubmitted: true,
+                    reason: match.status === "disputed" ? "This match was saved but its statistics did not pass automatic checks." : undefined
+                });
+            }
             return res.status(409).json({ success: false, error: "Match cannot be submitted in its current state" });
         }
 
@@ -1187,14 +1334,20 @@ router.post("/matches/:code/submit", requireAuth, async (req, res) => {
         }
 
         const resultJson = JSON.stringify(req.body.result || {});
-        const status = req.body.markProvisional === true || !match.verifier_user_id
-            ? "provisional"
-            : "pending_verification";
+        const requiredApprovals = await db.execute({
+            sql: `SELECT COUNT(*) AS total
+                  FROM match_participants mp
+                  JOIN player_profiles p ON p.id = mp.player_id
+                  WHERE mp.match_id = ? AND p.owner_user_id IS NOT NULL`,
+            args: [match.id]
+        });
+        const needsPlayerApproval = Number(requiredApprovals.rows[0]?.total || 0) > 0;
+        const status = needsPlayerApproval ? "pending_verification" : "verified";
 
         await db.execute({
-            sql: `UPDATE matches SET result_json = ?, status = ?, completed_at = ?
+            sql: `UPDATE matches SET result_json = ?, status = ?, completed_at = ?, verified_at = ?
                   WHERE id = ?`,
-            args: [resultJson, status, nowIso(), match.id]
+            args: [resultJson, status, nowIso(), status === "verified" ? nowIso() : null, match.id]
         });
         await writeAudit(db, req.user.id, "match", match.id, "submitted", { status });
         res.json({ success: true, status });
@@ -1210,92 +1363,46 @@ router.post("/matches/:code/submit", requireAuth, async (req, res) => {
     }
 });
 
-router.post("/matches/:code/verify", requireAuth, async (req, res) => {
-    try {
-        const db = getDb(req);
-        const decision = req.body.decision;
-        if (!["confirm", "dispute"].includes(decision)) {
-            return res.status(400).json({ success: false, error: "Decision must be confirm or dispute" });
-        }
-
-        const found = await db.execute({
-            sql: `SELECT id, created_by_user_id, verifier_user_id, status
-                  FROM matches WHERE public_code = ?`,
-            args: [req.params.code]
-        });
-        if (!found.rows.length) return res.status(404).json({ success: false, error: "Match not found" });
-        const match = found.rows[0];
-        if (match.verifier_user_id !== req.user.id || match.created_by_user_id === req.user.id) {
-            return res.status(403).json({ success: false, error: "Only the designated opposing captain can verify this match" });
-        }
-        if (match.status !== "pending_verification") {
-            return res.status(409).json({ success: false, error: "Match is not awaiting verification" });
-        }
-
-        await db.execute({
-            sql: `INSERT INTO match_verifications (id, match_id, user_id, decision, note)
-                  VALUES (?, ?, ?, ?, ?)`,
-            args: [uid(), match.id, req.user.id, decision, String(req.body.note || "").slice(0, 300)]
-        });
-
-        let status;
-        if (decision === "dispute") {
-            await db.execute({
-                sql: `UPDATE matches SET status = 'disputed', verified_at = NULL WHERE id = ?`,
-                args: [match.id]
-            });
-            status = "disputed";
-        } else {
-            status = await finalizeMatchIfReady(db, match.id);
-        }
-        await writeAudit(db, req.user.id, "match", match.id, decision);
-        res.json({ success: true, status, waitingForPlayerConfirmations: status === "pending_verification" });
-    } catch (error) {
-        if (/UNIQUE/i.test(String(error))) {
-            return res.status(409).json({ success: false, error: "You have already responded to this match" });
-        }
-        console.error("Match verification error:", error.message);
-        res.status(500).json({ success: false, error: "Could not verify match" });
-    }
-});
-
-
-
-// Authenticated verification inbox: opposing captain checks the result;
-// account-owned players check their own individual statistics.
+// Each account-owned player receives a request for their own statistics.
 router.get("/matches/inbox", requireAuth, async (req, res) => {
     try {
         const db = getDb(req);
         await expirePendingMatches(db);
+        const pendingRows = await db.execute({
+            sql: "SELECT id FROM matches WHERE status = 'pending_verification'",
+            args: []
+        });
+        for (const pending of pendingRows.rows) {
+            await finalizeMatchIfReady(db, pending.id);
+        }
         const found = await db.execute({
             sql: `SELECT DISTINCT m.id, m.public_code, m.sport, m.title, m.status,
-                         m.created_at, m.completed_at, m.verifier_user_id,
-                         CASE WHEN m.verifier_user_id = ? THEN 1 ELSE 0 END AS can_verify_result
+                         m.created_at, m.completed_at, m.result_json
                   FROM matches m
-                  LEFT JOIN match_participants mp ON mp.match_id = m.id
-                  LEFT JOIN player_profiles p ON p.id = mp.player_id
+                  JOIN match_participants mp ON mp.match_id = m.id
+                  JOIN player_profiles p ON p.id = mp.player_id
+                  LEFT JOIN match_player_verifications v
+                    ON v.match_id = mp.match_id AND v.player_id = p.id
                   WHERE m.status = 'pending_verification'
-                    AND (m.verifier_user_id = ? OR p.owner_user_id = ?)
+                    AND p.owner_user_id = ? AND v.id IS NULL
                   ORDER BY m.completed_at DESC`,
-            args: [req.user.id, req.user.id, req.user.id]
+            args: [req.user.id]
         });
+
         const matches = [];
         for (const row of found.rows) {
             const participants = await db.execute({
                 sql: `SELECT p.id AS player_id, p.public_id, p.display_name,
-                             p.owner_user_id, mp.team_key, mp.stats_json,
+                             p.owner_user_id, u.username, u.photo_url,
+                             mp.team_key, mp.stats_json,
                              v.decision AS player_decision
                       FROM match_participants mp
                       JOIN player_profiles p ON p.id = mp.player_id
+                      LEFT JOIN users u ON u.id = p.owner_user_id
                       LEFT JOIN match_player_verifications v
                         ON v.match_id = mp.match_id AND v.player_id = p.id
                       WHERE mp.match_id = ? ORDER BY mp.created_at`,
                 args: [row.id]
-            });
-            const captainDecision = await db.execute({
-                sql: `SELECT decision FROM match_verifications
-                      WHERE match_id = ? AND user_id = ? LIMIT 1`,
-                args: [row.id, req.user.id]
             });
             matches.push({
                 code: row.public_code,
@@ -1304,15 +1411,19 @@ router.get("/matches/inbox", requireAuth, async (req, res) => {
                 status: row.status,
                 createdAt: row.created_at,
                 completedAt: row.completed_at,
-                canVerifyResult: Boolean(row.can_verify_result),
-                resultDecision: captainDecision.rows[0]?.decision || null,
+                result: row.result_json ? JSON.parse(row.result_json) : null,
                 participants: participants.rows.map(player => ({
                     playerId: player.player_id,
                     publicId: player.public_id,
                     displayName: player.display_name,
+                    username: player.username || null,
+                    photoUrl: player.photo_url || null,
                     team: player.team_key,
-                    stats: JSON.parse(player.stats_json || "{}"),
+                    stats: player.owner_user_id === req.user.id
+                        ? JSON.parse(player.stats_json || "{}")
+                        : {},
                     isMine: player.owner_user_id === req.user.id,
+                    requiresApproval: Boolean(player.owner_user_id),
                     playerDecision: player.player_decision || null
                 }))
             });
@@ -1320,7 +1431,7 @@ router.get("/matches/inbox", requireAuth, async (req, res) => {
         res.json({ success: true, matches });
     } catch (error) {
         console.error("Match inbox error:", error.message);
-        res.status(500).json({ success: false, error: "Could not load verification inbox" });
+        res.status(500).json({ success: false, error: "Could not load player-stat requests" });
     }
 });
 
@@ -1335,9 +1446,9 @@ router.get("/matches/mine", requireAuth, async (req, res) => {
                   FROM matches m
                   LEFT JOIN match_participants mp ON mp.match_id = m.id
                   LEFT JOIN player_profiles p ON p.id = mp.player_id
-                  WHERE m.created_by_user_id = ? OR m.verifier_user_id = ? OR p.owner_user_id = ?
+                  WHERE m.created_by_user_id = ? OR p.owner_user_id = ?
                   ORDER BY m.created_at DESC LIMIT 100`,
-            args: [req.user.id, req.user.id, req.user.id]
+            args: [req.user.id, req.user.id]
         });
         res.json({ success: true, matches: result.rows });
     } catch (error) {
@@ -1373,22 +1484,21 @@ router.post("/matches/:code/player-verify", requireAuth, async (req, res) => {
         if (!owned.rows.length) {
             return res.status(403).json({ success: false, error: "You can only verify statistics for your own player profile" });
         }
+        const priorDecision = await db.execute({
+            sql: `SELECT id FROM match_player_verifications
+                  WHERE match_id = ? AND player_id = ? LIMIT 1`,
+            args: [match.id, playerId]
+        });
+        if (priorDecision.rows.length) {
+            return res.status(409).json({ success: false, error: "You have already responded for this player" });
+        }
         await db.execute({
             sql: `INSERT INTO match_player_verifications
                   (id, match_id, player_id, user_id, decision, note)
                   VALUES (?, ?, ?, ?, ?, ?)`,
             args: [uid(), match.id, playerId, req.user.id, decision, String(req.body.note || "").slice(0, 300)]
         });
-        let status;
-        if (decision === "dispute") {
-            await db.execute({
-                sql: `UPDATE matches SET status = 'disputed', verified_at = NULL WHERE id = ?`,
-                args: [match.id]
-            });
-            status = "disputed";
-        } else {
-            status = await finalizeMatchIfReady(db, match.id);
-        }
+        const status = await finalizeMatchIfReady(db, match.id);
         await writeAudit(db, req.user.id, "match", match.id, `player_${decision}`, { playerId });
         res.json({ success: true, status });
     } catch (error) {
@@ -1413,10 +1523,13 @@ router.get("/matches/:code", async (req, res) => {
         if (!found.rows.length) return res.status(404).json({ success: false, error: "Match not found" });
 
         const participants = await db.execute({
-            sql: `SELECT p.public_id, p.display_name, mp.team_key, mp.stats_json
+            sql: `SELECT p.public_id, p.display_name, p.owner_user_id,
+                         mp.team_key, mp.stats_json, v.decision AS player_decision
                   FROM match_participants mp
                   JOIN player_profiles p ON p.id = mp.player_id
                   JOIN matches m ON m.id = mp.match_id
+                  LEFT JOIN match_player_verifications v
+                    ON v.match_id = mp.match_id AND v.player_id = p.id
                   WHERE m.public_code = ?`,
             args: [req.params.code]
         });
@@ -1440,7 +1553,11 @@ router.get("/matches/:code", async (req, res) => {
                 publicId: player.public_id,
                 displayName: player.display_name,
                 team: player.team_key,
-                stats: match.status === "verified" ? JSON.parse(player.stats_json || "{}") : {}
+                stats: match.status !== "disputed" &&
+                    (player.player_decision === "confirm" ||
+                     (!player.owner_user_id && !player.player_decision))
+                    ? JSON.parse(player.stats_json || "{}")
+                    : {}
             }))
         });
     } catch (error) {

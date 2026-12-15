@@ -14,17 +14,23 @@
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
   }[ch]));
   const statusLabel = status => ({
-    draft: "Draft", pending_verification: "Awaiting verification", verified: "Verified",
-    disputed: "Disputed / not approved", provisional: "Provisional"
+    draft: "Draft", pending_verification: "Waiting for player approvals", verified: "Player approvals complete",
+    disputed: "Not approved", provisional: "Provisional"
   }[status] || status || "Unknown");
 
   let players = [];
   let rows = [];
   let currentSport = "cricket";
   let busy = false;
+  let activeApprovalRequest = null;
+  let finishCountdownTimer = null;
+  let finishCountdownRemaining = 10;
+  let finishFlowStarted = false;
+  let currentMatchSaved = false;
+  let pendingMatchCode = null;
 
   const statFields = {
-    cricket: ["runs", "balls", "fours", "sixes", "wickets", "catches", "runOuts", "overs", "maidens"],
+    cricket: ["runs", "balls", "fours", "sixes", "outs", "battingInnings", "wickets", "ballsBowled", "runsConceded", "catches", "runOuts", "overs", "maidens"],
     football: ["goals", "assists", "shots", "yellowCards", "redCards", "minutes", "saves"],
     basketball: ["points", "rebounds", "assists", "steals", "blocks", "fouls"],
     badminton: ["points", "gamesWon"],
@@ -43,6 +49,11 @@
       .ssmc-panel{display:none}.ssmc-panel.active{display:block}.ssmc-muted{opacity:.72;font-size:13px}.ssmc-card{border:1px solid var(--line,#34465c);border-radius:12px;padding:12px;margin:9px 0;background:rgba(120,140,160,.06)}
       .ssmc-cardtop{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;flex-wrap:wrap}.ssmc-card h3{margin:0 0 5px;font-size:16px}.ssmc-actions{display:flex;gap:7px;flex-wrap:wrap;margin-top:10px}.ssmc-row{display:grid;grid-template-columns:1fr 1fr;gap:10px}.ssmc-field{display:grid;gap:5px;margin:8px 0}.ssmc-field label{font-size:12px;opacity:.8}.ssmc-field input,.ssmc-field select{width:100%;min-width:0;padding:10px;border:1px solid var(--line,#34465c);border-radius:9px;background:var(--bg,#0b1522);color:inherit}
       .ssmc-player{border:1px solid var(--line,#34465c);border-radius:11px;padding:10px;margin:9px 0}.ssmc-playergrid{display:grid;grid-template-columns:1.2fr .8fr 1fr;gap:8px}.ssmc-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin-top:8px}.ssmc-stats input{width:100%;min-width:0;padding:8px;border:1px solid var(--line,#34465c);border-radius:8px;background:var(--bg,#0b1522);color:inherit}.ssmc-note{padding:10px;border-radius:9px;background:rgba(100,130,160,.12);margin:8px 0;font-size:13px}.ssmc-error{color:#ff929d;min-height:18px;font-size:13px}.ssmc-good{color:#64dba5}.ssmc-statline{display:flex;gap:8px;flex-wrap:wrap;font-size:13px;margin-top:8px}.ssmc-badge{font-size:11px;padding:4px 7px;border-radius:99px;background:rgba(130,150,170,.18)}
+      .ss-finish-countdown{position:fixed;z-index:10080;top:14px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:12px;padding:10px 14px;border:1px solid #3b9b70;border-radius:14px;background:#10251e;color:#f4fff8;box-shadow:0 12px 35px #0008;font-weight:750;max-width:calc(100vw - 24px)}
+      .ss-finish-countdown[hidden],.ss-save-restore[hidden]{display:none!important}.ss-finish-countdown strong{font-size:22px;min-width:22px;text-align:center;color:#72e5a9}.ss-finish-countdown button{border:1px solid #55bd88;border-radius:9px;background:#1b9b61;color:#fff;padding:7px 11px;font-weight:800;cursor:pointer;white-space:nowrap}
+      .ss-save-restore{position:fixed;z-index:10090;right:18px;top:50%;transform:translateY(-50%);width:52px;height:52px;border:0;border-radius:50%;background:#16a36a;color:#fff;font-size:28px;font-weight:900;box-shadow:0 10px 30px #0008;cursor:pointer;animation:ssSaveTickFloat 2.4s ease-in-out infinite}
+      .ssmc-modal.sssave-minimizing{animation:ssSaveSlideOut .42s cubic-bezier(.6,0,.9,.4) forwards}.ssmc-modal.sssave-restoring{animation:ssSaveSlideIn .48s cubic-bezier(.2,.8,.2,1) both}
+      @keyframes ssSaveSlideOut{to{opacity:0;transform:translateX(110vw) scale(.22)}}@keyframes ssSaveSlideIn{from{opacity:0;transform:translateX(110vw) scale(.22)}to{opacity:1;transform:translateX(0) scale(1)}}@keyframes ssSaveTickFloat{0%,100%{transform:translateY(-50%)}50%{transform:translateY(calc(-50% - 8px))}}
       @media(max-width:640px){.ssmc-box{padding:13px}.ssmc-row{grid-template-columns:1fr}.ssmc-playergrid{grid-template-columns:1fr}.ssmc-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.ssmc-head h2{font-size:18px}}
     `;
     document.head.appendChild(style);
@@ -63,7 +74,7 @@
           <button type="button" data-ssmc-tab="history">My Matches</button>
           <button type="button" data-ssmc-tab="lookup">Find Player</button>
         </div>
-        <section class="ssmc-panel active" data-ssmc-panel="inbox"><p class="ssmc-muted">Matches waiting for your captain or player-stat confirmation.</p><div id="ssmcInbox">Loading…</div></section>
+        <section class="ssmc-panel active" data-ssmc-panel="inbox"><p class="ssmc-muted">Review statistics recorded for your SupShot player profiles. Accept or decline each player's stats request.</p><div id="ssmcInbox">Loading…</div></section>
         <section class="ssmc-panel" data-ssmc-panel="history"><div class="ssmc-actions"><button class="ssmc-btn" type="button" id="ssmcRefreshHistory">Refresh</button></div><div id="ssmcHistory">Loading…</div></section>
         <section class="ssmc-panel" data-ssmc-panel="lookup">
           <div class="ssmc-row"><div class="ssmc-field"><label for="ssmcPlayerId">Public Player ID</label><input id="ssmcPlayerId" placeholder="e.g. DEVESH_01" maxlength="20"></div><div class="ssmc-field" style="align-self:end"><button class="ssmc-btn primary" type="button" id="ssmcLookupButton">Find Player</button></div></div>
@@ -79,18 +90,32 @@
     save.hidden = true;
     save.innerHTML = `
       <div class="ssmc-box" role="dialog" aria-modal="true" aria-labelledby="ssSaveMatchTitle">
-        <div class="ssmc-head"><h2 id="ssSaveMatchTitle">Save Match to SupShot</h2><button class="ssmc-close" type="button" data-sssave-close aria-label="Close">×</button></div>
-        <p class="ssmc-muted">Match results are saved to player profiles. Account-owned players must confirm their own stats, and the opposing captain confirms the final result.</p>
-        <div class="ssmc-row">
-          <div class="ssmc-field"><label for="ssSaveMatchTitleInput">Match title</label><input id="ssSaveMatchTitleInput" maxlength="80"></div>
-          <div class="ssmc-field"><label for="ssSaveVerifierId">Opposing captain's Player ID (optional)</label><input id="ssSaveVerifierId" maxlength="20" placeholder="Needed for captain verification"></div>
-        </div>
-        <div class="ssmc-note">If no opposing captain Player ID is provided, the match is saved as <b>Provisional</b> and does not count toward verified career totals.</div>
+        <div class="ssmc-head"><h2 id="ssSaveMatchTitle">Confirm Match Save</h2><button class="ssmc-close" type="button" data-sssave-close aria-label="Minimize confirmation">×</button></div>
+        <p class="ssmc-muted">Confirming saves the final scorecard and sends a separate statistics approval request to every joined player linked to a SupShot account. Name-only players are not sent requests.</p>
+        <div class="ssmc-field"><label for="ssSaveMatchTitleInput">Match title</label><input id="ssSaveMatchTitleInput" maxlength="80"></div>
         <div id="ssSaveParticipants"></div>
-        <div class="ssmc-actions"><button class="ssmc-btn" type="button" id="ssSaveAddPlayer">＋ Add Player</button><button class="ssmc-btn primary" type="button" id="ssSaveSubmit">Save & Submit Match</button><button class="ssmc-btn" type="button" data-sssave-close>Cancel</button></div>
+        <div class="ssmc-actions"><button class="ssmc-btn" type="button" id="ssSaveAddPlayer">＋ Add Player</button><button class="ssmc-btn primary" type="button" id="ssSaveSubmit">Confirm Save & Send Requests</button><button class="ssmc-btn" type="button" data-sssave-close>Later</button></div>
         <div id="ssSaveError" class="ssmc-error" role="status"></div><div id="ssSaveResult"></div>
       </div>`;
     document.body.appendChild(save);
+
+    const countdown = document.createElement("div");
+    countdown.id = "ssFinishCountdown";
+    countdown.className = "ss-finish-countdown";
+    countdown.hidden = true;
+    countdown.setAttribute("role", "status");
+    countdown.innerHTML = `<span>Match finished · Save and send requests in</span><strong id="ssFinishSeconds">10</strong><span>sec</span><button type="button" id="ssFinishSkip">Skip</button>`;
+    document.body.appendChild(countdown);
+
+    const restore = document.createElement("button");
+    restore.id = "ssSaveRestore";
+    restore.className = "ss-save-restore";
+    restore.type = "button";
+    restore.textContent = "✓";
+    restore.title = "Reopen match save confirmation";
+    restore.setAttribute("aria-label", "Reopen match save confirmation");
+    restore.hidden = true;
+    document.body.appendChild(restore);
 
     modal.addEventListener("click", event => {
       if (event.target === modal || event.target.closest("[data-ssmc-close]")) closeMatchCenter();
@@ -105,6 +130,8 @@
     $("ssmcClaimButton").addEventListener("click", claimPlayer);
     $("ssSaveAddPlayer").addEventListener("click", () => addParticipantRow());
     $("ssSaveSubmit").addEventListener("click", submitCurrentMatch);
+    $("ssFinishSkip").addEventListener("click", finishCountdownNow);
+    restore.addEventListener("click", restoreSaveMatch);
   }
 
   function switchTab(tab) {
@@ -133,7 +160,88 @@
     switchTab("inbox");
   }
   function closeMatchCenter() { $("ssMatchCenterModal").hidden = true; }
-  function closeSaveMatch() { $("ssSaveMatchModal").hidden = true; }
+
+  function clearFinishCountdown() {
+    if (finishCountdownTimer) clearInterval(finishCountdownTimer);
+    finishCountdownTimer = null;
+    const host = $("ssFinishCountdown");
+    if (host) host.hidden = true;
+  }
+
+  function openSaveConfirmationFromFinish() {
+    clearFinishCountdown();
+    if (identity()?.mode !== "account") {
+      if (typeof toast === "function") toast("Match finished. Sign in to save the scorecard and send player requests.");
+      return;
+    }
+    openSaveMatch("cricket");
+  }
+
+  function finishCountdownNow() {
+    if (!finishFlowStarted || currentMatchSaved) return;
+    openSaveConfirmationFromFinish();
+  }
+
+  function startFinishCountdown() {
+    if (finishFlowStarted || currentMatchSaved) return;
+    const host = $("ssFinishCountdown");
+    const seconds = $("ssFinishSeconds");
+    if (!host || !seconds) return;
+    finishFlowStarted = true;
+    finishCountdownRemaining = 10;
+    seconds.textContent = String(finishCountdownRemaining);
+    host.hidden = false;
+    if (finishCountdownTimer) clearInterval(finishCountdownTimer);
+    finishCountdownTimer = setInterval(() => {
+      finishCountdownRemaining -= 1;
+      seconds.textContent = String(Math.max(0, finishCountdownRemaining));
+      if (finishCountdownRemaining <= 0) openSaveConfirmationFromFinish();
+    }, 1000);
+  }
+
+  function minimizeSaveMatch() {
+    const modal = $("ssSaveMatchModal");
+    if (!modal || modal.hidden) return;
+    if (currentMatchSaved) {
+      modal.hidden = true;
+      $("ssSaveRestore").hidden = true;
+      return;
+    }
+    modal.classList.remove("sssave-restoring");
+    modal.classList.add("sssave-minimizing");
+    $("ssSaveRestore").hidden = false;
+    setTimeout(() => {
+      modal.hidden = true;
+      modal.classList.remove("sssave-minimizing");
+    }, 430);
+  }
+
+  function restoreSaveMatch() {
+    const modal = $("ssSaveMatchModal");
+    if (!modal || currentMatchSaved) return;
+    modal.hidden = false;
+    modal.classList.remove("sssave-minimizing");
+    modal.classList.add("sssave-restoring");
+    $("ssSaveRestore").hidden = true;
+    setTimeout(() => modal.classList.remove("sssave-restoring"), 500);
+  }
+
+  function closeSaveMatch() { minimizeSaveMatch(); }
+
+  function resetCricketFinishFlow() {
+    clearFinishCountdown();
+    finishFlowStarted = false;
+    currentMatchSaved = false;
+    pendingMatchCode = null;
+    const modal = $("ssSaveMatchModal");
+    if (modal) { modal.hidden = true; modal.classList.remove("sssave-minimizing", "sssave-restoring"); }
+    const restore = $("ssSaveRestore");
+    if (restore) restore.hidden = true;
+    const submit = $("ssSaveSubmit");
+    if (submit) { submit.disabled = false; submit.textContent = "Confirm Save & Send Requests"; }
+    const result = $("ssSaveResult");
+    if (result) result.innerHTML = "";
+  }
 
   function insertProfileButton() {
     const section = $("ssAccountPlayerSection");
@@ -186,30 +294,71 @@
     return sport === "table_tennis" ? "table tennis" : sport;
   }
 
-  function readCricketParticipants() {
-    if (typeof state === "undefined" || !state.ended || typeof calcStats !== "function" || typeof getRoster !== "function") return [];
-    const stats = calcStats();
-    const rows = [];
-    for (const [teamNo, teamName] of [[1, state.team1 || "Team A"], [2, state.team2 || "Team B"]]) {
-      const roster = getRoster(teamNo);
-      for (const name of roster) {
-        const batting = stats.bat[name] || {};
-        const bowling = stats.bowl[name] || {};
-        rows.push({
-          name,
-          team: teamName,
-          stats: {
-            runs: Number(batting.runs || 0), balls: Number(batting.balls || 0),
-            fours: Number(batting.fours || 0), sixes: Number(batting.sixes || 0),
-            wickets: Number(bowling.wickets || 0),
-            overs: Number(((bowling.balls || 0) / 6).toFixed(2)),
-            catches: 0, runOuts: 0, maidens: 0
-          }
-        });
-      }
-    }
-    return rows;
+  
+
+
+function readCricketParticipants() {
+  if (
+    typeof state === "undefined" ||
+    !state.ended ||
+    typeof calcStats !== "function" ||
+    typeof getRoster !== "function"
+  ) return [];
+
+  const stats = calcStats();
+  const participants = [];
+
+  for (const [teamNo, teamName] of [
+    [1, state.team1 || "Team A"],
+    [2, state.team2 || "Team B"]
+  ]) {
+    const roster = getRoster(teamNo);
+    const linked = state.linkedPlayers?.[teamNo] || [];
+
+    roster.forEach((name, rosterIndex) => {
+      const linkedPlayer = linked.find(
+        p => Number(p.rosterIndex) === rosterIndex
+      );
+
+      // Name-only players are not submitted to Match Center.
+      if (!linkedPlayer?.publicId) return;
+
+      // Use the unique roster identity, never the display name.
+      const playerKey = "T" + teamNo + "-P" + rosterIndex;
+
+      const batting = stats.bat[playerKey] || {};
+      const bowling = stats.bowl[playerKey] || {};
+
+      participants.push({
+        name,
+        team: teamName,
+        playerPublicId: linkedPlayer.publicId,
+        playerKey,
+        rosterIndex,
+        stats: {
+          runs: Number(batting.runs || 0),
+          balls: Number(batting.balls || 0),
+          fours: Number(batting.fours || 0),
+          sixes: Number(batting.sixes || 0),
+          outs: Number(batting.out || 0),
+          battingInnings: Number(batting.innings?.length || ((Number(batting.balls || 0) > 0 || Number(batting.runs || 0) > 0 || Number(batting.out || 0) > 0) ? 1 : 0)),
+          wickets: Number(bowling.wickets || 0),
+          ballsBowled: Number(bowling.legalBalls ?? bowling.balls ?? 0),
+          runsConceded: Number(bowling.runs || 0),
+          overs: Number(((bowling.legalBalls ?? bowling.balls ?? 0) / 6).toFixed(2)),
+          catches: 0,
+          runOuts: 0,
+          maidens: 0
+        }
+      });
+    });
   }
+
+  return participants;
+}
+
+
+
 
   function readRacketParticipants(sport) {
     const game = sport === "badminton" ? (typeof bd !== "undefined" ? bd : null) : (typeof tt !== "undefined" ? tt : null);
@@ -248,6 +397,12 @@
   }
 
   function openSaveMatch(sport) {
+    if (sport === "cricket" && currentMatchSaved) {
+      if (typeof toast === "function") toast("This match has already been saved.");
+      return;
+    }
+    clearFinishCountdown();
+    finishFlowStarted = true;
     if (identity()?.mode !== "account") {
       if (typeof toast === "function") toast("Guest mode is for playing only. Sign in to save match records.");
       return;
@@ -255,8 +410,10 @@
     currentSport = sport;
     $("ssSaveError").textContent = "";
     $("ssSaveResult").innerHTML = "";
-    $("ssSaveSubmit").textContent = "Save & Submit Match";
-    $("ssSaveVerifierId").value = "";
+    $("ssSaveSubmit").textContent = sport === "cricket" ? "Confirm Save & Send Requests" : "Save & Submit Match";
+    $("ssSaveSubmit").disabled = false;
+    $("ssSaveRestore").hidden = true;
+    $("ssSaveMatchModal").classList.remove("sssave-minimizing", "sssave-restoring");
     const result = readCurrentResult(sport);
     const defaultTitle = sport === "cricket" ? `${result.team1} vs ${result.team2}` :
       sport === "badminton" || sport === "table_tennis" ? `${result.player1} vs ${result.player2}` :
@@ -277,24 +434,63 @@
 
   function renderParticipantRows() {
     const host = $("ssSaveParticipants");
-    host.innerHTML = `<h3 style="margin:12px 0 4px">Players & individual stats</h3><p class="ssmc-muted">Choose an existing player profile or leave it on “Create guest profile”. For football and basketball, enter each player's stats below; the scorer currently records team totals.</p>`;
+    host.innerHTML = currentSport === "cricket"
+      ? `<h3 style="margin:12px 0 4px">Joined SupShot players</h3><p class="ssmc-muted">Only players linked to a SupShot Player ID appear here and receive an individual approval request. Name-only players remain part of the scorecard and are not linked to any account.</p>`
+      : `<h3 style="margin:12px 0 4px">Players & individual stats</h3><p class="ssmc-muted">Choose an existing player profile or leave it on “Create guest profile”. For football and basketball, enter each player's stats below; the scorer currently records team totals.</p>`;
     const fields = statFields[currentSport] || [];
+$("ssSaveAddPlayer").hidden = currentSport === "cricket";
     rows.forEach((row, index) => {
-      const profileOptions = players.map(p => `<option value="${esc(p.id)}" ${row.playerId === p.id ? "selected" : ""}>${esc(p.name)} · ${esc(p.publicId)}</option>`).join("");
-      const statInputs = fields.map(field => `<label class="ssmc-field"><span>${esc(field)}</span><input type="number" min="0" step="any" data-stat="${esc(field)}" value="${Number(row.stats?.[field] || 0)}"></label>`).join("");
-      const card = document.createElement("div");
-      card.className = "ssmc-player";
-      card.innerHTML = `
-        <div class="ssmc-playergrid">
-          <div class="ssmc-field"><label>Player name</label><input data-row-name value="${esc(row.name)}" maxlength="40" placeholder="Player name"></div>
-          <div class="ssmc-field"><label>Team</label><input data-row-team value="${esc(row.team)}" maxlength="40" placeholder="Team name"></div>
-          <div class="ssmc-field"><label>Player profile</label><select data-row-profile><option value="">＋ Create guest profile</option>${profileOptions}</select></div>
-        </div>
-        <details><summary>Individual statistics</summary><div class="ssmc-stats">${statInputs}</div></details>
-        <div class="ssmc-actions"><button type="button" class="ssmc-btn danger" data-remove-row>Remove player</button></div>`;
+      const profileOptions = players.map(p =>
+  `<option value="${esc(p.id)}" ${row.playerId === p.id ? "selected" : ""}>${esc(p.name)} · ${esc(p.publicId)}</option>`
+).join("");
+
+const profileControl = currentSport === "cricket"
+  ? `<div class="ssmc-field">
+       <label>Registered Player ID</label>
+       <input value="${esc(row.playerPublicId || "")}" readonly>
+     </div>`
+  : `<div class="ssmc-field">
+       <label>Player profile</label>
+       <select data-row-profile>
+         <option value="">＋ Create guest profile</option>
+         ${profileOptions}
+       </select>
+     </div>`;
+
+const statInputs = fields.map(field =>
+  `<label class="ssmc-field"><span>${esc(field)}</span><input type="number" min="0" step="any" data-stat="${esc(field)}" value="${Number(row.stats?.[field] || 0)}"></label>`
+).join("");
+
+const card = document.createElement("div");
+card.className = "ssmc-player";
+
+card.innerHTML = `
+  <div class="ssmc-playergrid">
+    <div class="ssmc-field">
+      <label>Player name</label>
+      <input data-row-name value="${esc(row.name)}" maxlength="40" placeholder="Player name" ${currentSport === "cricket" ? "readonly" : ""}>
+    </div>
+    <div class="ssmc-field">
+      <label>Team</label>
+      <input data-row-team value="${esc(row.team)}" maxlength="40" placeholder="Team name" ${currentSport === "cricket" ? "readonly" : ""}>
+    </div>
+    ${profileControl}
+  </div>
+  <details>
+    <summary>Individual statistics</summary>
+    <div class="ssmc-stats">${statInputs}</div>
+  </details>
+  <div class="ssmc-actions">
+    <button type="button" class="ssmc-btn danger" data-remove-row>Remove player</button>
+  </div>`;
       card.querySelector("[data-row-name]").addEventListener("input", e => { rows[index].name = e.target.value; });
       card.querySelector("[data-row-team]").addEventListener("input", e => { rows[index].team = e.target.value; });
-      card.querySelector("[data-row-profile]").addEventListener("change", e => { rows[index].playerId = e.target.value || null; });
+      const profileSelect = card.querySelector("[data-row-profile]");
+if (profileSelect) {
+  profileSelect.addEventListener("change", e => {
+    rows[index].playerId = e.target.value || null;
+  });
+}
       card.querySelectorAll("[data-stat]").forEach(input => input.addEventListener("input", e => { rows[index].stats[e.target.dataset.stat] = Number(e.target.value || 0); }));
       card.querySelector("[data-remove-row]").addEventListener("click", () => { rows.splice(index, 1); renderParticipantRows(); });
       host.appendChild(card);
@@ -318,7 +514,11 @@
     if (currentSport === "football" && !result.completed) { $("ssSaveError").textContent = "Finish the match timer before saving the result."; return; }
     if (currentSport === "basketball" && !result.completed) { $("ssSaveError").textContent = "Finish all periods (and overtime if needed) before saving the result."; return; }
     if ((currentSport === "badminton" || currentSport === "table_tennis") && !result.completed) { $("ssSaveError").textContent = "Finish the match before saving it."; return; }
-    if (rows.length < 2 || rows.length > 60) { $("ssSaveError").textContent = "A match needs 2–60 players."; return; }
+    const minimumPlayers = currentSport === "cricket" ? 0 : 2;
+    if (rows.length < minimumPlayers || rows.length > 60) {
+      $("ssSaveError").textContent = "A match needs 2–60 players.";
+      return;
+    }
     const names = rows.map(r => String(r.name || "").trim());
     if (names.some(n => n.length < 2 || n.length > 40)) { $("ssSaveError").textContent = "Every player needs a name of 2–40 characters."; return; }
     if (rows.some(r => !String(r.team || "").trim())) { $("ssSaveError").textContent = "Every player needs a team."; return; }
@@ -337,12 +537,47 @@
       const participants = [];
       const usedIds = new Set();
       for (const row of rows) {
-        let playerId = row.playerId;
-        if (!playerId) {
-          const guest = await api.createGuestPlayer(String(row.name).trim());
-          playerId = guest.player.id;
-          claimCodes.push({ name: row.name, publicId: guest.player.publicId, claimCode: guest.claimCode });
-        }
+        if (currentSport === "cricket") {
+  const playerPublicId = String(row.playerPublicId || "").trim();
+
+  if (!playerPublicId) {
+    throw new Error("Registered player ID is missing.");
+  }
+
+  if (usedIds.has(playerPublicId.toLowerCase())) {
+    throw new Error("The same registered player is selected more than once.");
+  }
+
+  usedIds.add(playerPublicId.toLowerCase());
+
+  const stats = {};
+  for (const field of statFields[currentSport]) {
+    const value = Number(row.stats?.[field] || 0);
+    if (!Number.isFinite(value) || value < 0 || value > 1000000) {
+      throw new Error(`Invalid ${field} value for ${row.name}`);
+    }
+    stats[field] = value;
+  }
+
+  participants.push({
+    playerPublicId,
+    teamKey: String(row.team).trim(),
+    stats
+  });
+
+  continue;
+}
+
+let playerId = row.playerId;
+if (!playerId) {
+  const guest = await api.createGuestPlayer(String(row.name).trim());
+  playerId = guest.player.id;
+  claimCodes.push({
+    name: row.name,
+    publicId: guest.player.publicId,
+    claimCode: guest.claimCode
+  });
+}
         if (usedIds.has(playerId)) throw new Error("The same player profile is selected more than once. Choose a different profile for each player.");
         usedIds.add(playerId);
         const stats = {};
@@ -354,15 +589,17 @@
         participants.push({ playerId, teamKey: String(row.team).trim(), stats });
       }
 
-      const verifierPlayerPublicId = $("ssSaveVerifierId").value.trim();
       const title = $("ssSaveMatchTitleInput").value.trim() || "Friendly match";
-      const created = await api.createMatch({
-        sport: currentSport,
-        title,
-        verifierPlayerPublicId,
-        participants
-      });
-      const code = created.match.code;
+      let code = pendingMatchCode;
+      if (!code) {
+        const created = await api.createMatch({
+          sport: currentSport,
+          title,
+          participants
+        });
+        code = created.match.code;
+        pendingMatchCode = code;
+      }
       const submitted = await api.submitMatch(code, result, false, telemetrySessionId);
       const stateLabel = statusLabel(submitted.status);
       let claimHtml = "";
@@ -373,15 +610,19 @@
         ? `<br><b>${esc(submitted.reason || "Match was not accepted for statistics.")}</b>`
         : "";
       const resultClass = submitted.status === "disputed" ? "ssmc-note" : "ssmc-note ssmc-good";
-      $("ssSaveResult").innerHTML = `<div class="${resultClass}"><b>${submitted.accepted === false ? "Match rejected by automatic check" : "Match saved!"}</b><br>Match code: <b>${esc(code)}</b><br>Status: <b>${esc(stateLabel)}</b>${resultMessage}<br>Share the match code with the opposing captain if they need to verify it.${claimHtml}</div>`;
+      $("ssSaveResult").innerHTML = `<div class="${resultClass}"><b>${submitted.accepted === false ? "Match saved, but automatic checks rejected its statistics" : "Match saved successfully!"}</b><br>Match code: <b>${esc(code)}</b><br>Status: <b>${esc(stateLabel)}</b>${resultMessage}<br>Individual requests are now available in each linked player's account.${claimHtml}</div>`;
       button.textContent = "Saved";
+      button.disabled = true;
+      currentMatchSaved = true;
+      pendingMatchCode = null;
+      $("ssSaveRestore").hidden = true;
       await loadInbox();
     } catch (error) {
       $("ssSaveError").textContent = error.message || "Could not save this match.";
-      button.textContent = "Save & Submit Match";
+      button.textContent = currentSport === "cricket" ? "Confirm Save & Send Requests" : "Save & Submit Match";
     } finally {
       busy = false;
-      button.disabled = false;
+      button.disabled = currentMatchSaved;
     }
   }
 
@@ -392,50 +633,170 @@
     try {
       const data = await API().getMatchInbox();
       const matches = data.matches || [];
-      if (!matches.length) { host.innerHTML = `<p class="ssmc-muted">No matches are waiting for your verification.</p>`; return; }
-      host.innerHTML = "";
+      const requests = [];
       for (const match of matches) {
-        const card = document.createElement("div");
-        card.className = "ssmc-card";
-        const mine = match.participants.filter(p => p.isMine && !p.playerDecision);
-        const participantLines = match.participants.map(p => `<div class="ssmc-statline"><b>${esc(p.displayName)}</b> · ${esc(p.team)} · ${p.isMine ? "Your player" : "Player"} · ${esc(p.playerDecision || "Awaiting player check")}</div>`).join("");
-        card.innerHTML = `<div class="ssmc-cardtop"><div><h3>${esc(match.title)}</h3><div class="ssmc-muted">${esc(match.code)} · ${esc(match.sport)} · ${esc(statusLabel(match.status))}</div></div><span class="ssmc-badge">${match.canVerifyResult ? "Captain check" : "Player check"}</span></div>${participantLines}<div class="ssmc-actions" data-actions></div>`;
-        const actions = card.querySelector("[data-actions]");
-        if (match.canVerifyResult && !match.resultDecision) {
-          const confirm = document.createElement("button"); confirm.className = "ssmc-btn primary"; confirm.textContent = "Confirm match result";
-          confirm.addEventListener("click", () => decideCaptain(match.code, "confirm"));
-          const dispute = document.createElement("button"); dispute.className = "ssmc-btn danger"; dispute.textContent = "Dispute result";
-          dispute.addEventListener("click", () => decideCaptain(match.code, "dispute"));
-          actions.append(confirm, dispute);
+        for (const player of (match.participants || [])) {
+          if (player.isMine && !player.playerDecision) requests.push({ match, player });
         }
-        for (const player of mine) {
-          const confirm = document.createElement("button"); confirm.className = "ssmc-btn primary"; confirm.textContent = `Confirm ${player.displayName}'s stats`;
-          confirm.addEventListener("click", () => decidePlayer(match.code, player.playerId, "confirm"));
-          const dispute = document.createElement("button"); dispute.className = "ssmc-btn danger"; dispute.textContent = `Dispute ${player.displayName}'s stats`;
-          dispute.addEventListener("click", () => decidePlayer(match.code, player.playerId, "dispute"));
-          actions.append(confirm, dispute);
-        }
-        host.appendChild(card);
+      }
+      if (!requests.length) {
+        host.textContent = "No one added you in any matches, Check later";
+        return;
+      }
+      host.replaceChildren();
+      for (const request of requests) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "ssmc-btn";
+        button.style.cssText = "display:flex;width:100%;justify-content:space-between;align-items:center;text-align:left;margin:8px 0;gap:10px";
+        const label = document.createElement("span");
+        label.textContent = `${request.match.code} · ${request.player.displayName}`;
+        const meta = document.createElement("small");
+        meta.className = "ssmc-muted";
+        meta.textContent = request.match.sport;
+        button.append(label, meta);
+        button.addEventListener("click", () => openApprovalDetail(request));
+        host.appendChild(button);
       }
     } catch (error) {
-      host.textContent = error.message || "Could not load verification inbox.";
+      host.textContent = error.message || "Could not load player-stat requests.";
     }
   }
 
-  async function decideCaptain(code, decision) {
-    try {
-      const result = await API().verifyMatch(code, decision, "");
-      notice(result.status === "verified" ? "Match verified. Eligible statistics can now count toward career totals." : result.status === "pending_verification" ? "Result confirmed. Waiting for player-stat confirmations." : "Match disputed. It will not count toward verified career totals.", result.status === "verified");
-      await loadInbox(); await loadHistory();
-    } catch (error) { notice(error.message || "Could not submit verification."); }
+  function statValue(stats, key) {
+    const value = Number(stats?.[key] || 0);
+    return Number.isFinite(value) ? value : 0;
   }
 
-  async function decidePlayer(code, playerId, decision) {
+  function appendStatGroup(host, heading, fields, stats) {
+    const section = document.createElement("section");
+    section.className = "ssmc-card";
+    const title = document.createElement("h3");
+    title.textContent = heading;
+    section.appendChild(title);
+    const line = document.createElement("div");
+    line.className = "ssmc-statline";
+    for (const [key, label] of fields) {
+      const item = document.createElement("span");
+      item.textContent = `${label}: ${statValue(stats, key)}`;
+      line.appendChild(item);
+    }
+    section.appendChild(line);
+    host.appendChild(section);
+  }
+
+  function openApprovalDetail(request) {
+    activeApprovalRequest = request;
+    const { match, player } = request;
+    const host = $("ssmcInbox");
+    const detail = document.createElement("div");
+    detail.className = "ssmc-card";
+
+    const identityRow = document.createElement("div");
+    identityRow.className = "ssmc-cardtop";
+    identityRow.style.alignItems = "center";
+    const identityInfo = document.createElement("div");
+    identityInfo.style.cssText = "display:flex;align-items:center;gap:11px;min-width:0";
+    if (player.photoUrl) {
+      const photo = document.createElement("img");
+      photo.src = player.photoUrl;
+      photo.alt = "Player profile";
+      photo.style.cssText = "width:56px;height:56px;object-fit:cover;border-radius:50%";
+      identityInfo.appendChild(photo);
+    }
+    const playerText = document.createElement("div");
+    const name = document.createElement("strong");
+    name.textContent = player.displayName || "Player";
+    const username = document.createElement("div");
+    username.className = "ssmc-muted";
+    username.textContent = player.username ? `@${player.username}` : player.publicId;
+    playerText.append(name, username);
+    identityInfo.appendChild(playerText);
+    identityRow.appendChild(identityInfo);
+    detail.appendChild(identityRow);
+
+    const matchInfo = document.createElement("p");
+    matchInfo.className = "ssmc-muted";
+    matchInfo.textContent = `${match.code} · ${match.title} · ${match.sport} · ${match.completedAt ? new Date(match.completedAt).toLocaleString() : "Date unavailable"}`;
+    detail.appendChild(matchInfo);
+
+    const result = match.result || {};
+    const scorecard = document.createElement("section");
+    scorecard.className = "ssmc-card";
+    const scoreTitle = document.createElement("h3");
+    scoreTitle.textContent = "Match scorecard summary";
+    scorecard.appendChild(scoreTitle);
+    const scoreText = document.createElement("div");
+    scoreText.className = "ssmc-statline";
+    const scoreParts = [];
+    if (result.firstInningsRuns !== undefined || result.currentRuns !== undefined) {
+      if (result.team1) scoreParts.push(`${result.team1}: ${result.firstInningsRuns ?? "—"}`);
+      if (result.team2) scoreParts.push(`${result.team2}: ${result.currentRuns ?? "—"}/${result.wickets ?? "—"}`);
+      if (result.overs !== undefined) scoreParts.push(`Overs: ${result.overs}`);
+    } else if (result.scoreA !== undefined || result.scoreB !== undefined) {
+      scoreParts.push(`${result.team1 || "Team A"}: ${result.scoreA ?? 0}`);
+      scoreParts.push(`${result.team2 || "Team B"}: ${result.scoreB ?? 0}`);
+    } else if (result.pointsA !== undefined || result.pointsB !== undefined) {
+      scoreParts.push(`${result.player1 || "Player 1"}: ${result.pointsA ?? 0}`);
+      scoreParts.push(`${result.player2 || "Player 2"}: ${result.pointsB ?? 0}`);
+      if (result.gamesA !== undefined || result.gamesB !== undefined) scoreParts.push(`Games: ${result.gamesA ?? 0}-${result.gamesB ?? 0}`);
+    }
+    if (result.result) scoreParts.push(`Result: ${result.result}`);
+    scoreText.textContent = scoreParts.length ? scoreParts.join(" · ") : "Score summary was not included with this match.";
+    scorecard.appendChild(scoreText);
+    detail.appendChild(scorecard);
+
+    appendStatGroup(detail, "Batting statistics", [
+      ["runs", "Runs"], ["balls", "Balls faced"], ["fours", "Fours"], ["sixes", "Sixes"], ["outs", "Times out"]
+    ], player.stats);
+    appendStatGroup(detail, "Bowling statistics", [
+      ["ballsBowled", "Legal balls bowled"], ["runsConceded", "Runs conceded"], ["wickets", "Wickets"]
+    ], player.stats);
+
+    const actions = document.createElement("div");
+    actions.className = "ssmc-actions";
+    const back = document.createElement("button");
+    back.type = "button";
+    back.className = "ssmc-btn";
+    back.textContent = "← Back to request list";
+    back.addEventListener("click", loadInbox);
+    const accept = document.createElement("button");
+    accept.type = "button";
+    accept.className = "ssmc-btn primary";
+    accept.textContent = "Accept";
+    const decline = document.createElement("button");
+    decline.type = "button";
+    decline.className = "ssmc-btn danger";
+    decline.textContent = "Decline";
+    accept.addEventListener("click", () => decidePlayer(match.code, player.playerId, "confirm", accept, decline));
+    decline.addEventListener("click", () => decidePlayer(match.code, player.playerId, "dispute", accept, decline));
+    actions.append(back, accept, decline);
+    detail.appendChild(actions);
+
+    host.replaceChildren(detail);
+    notice("");
+  }
+
+  async function decidePlayer(code, playerId, decision, acceptButton, declineButton) {
+    if (acceptButton?.disabled || declineButton?.disabled) return;
+    if (acceptButton) acceptButton.disabled = true;
+    if (declineButton) declineButton.disabled = true;
     try {
-      const result = await API().verifyPlayerStats(code, playerId, decision, "");
-      notice(result.status === "verified" ? "All required checks are complete. Match verified!" : result.status === "disputed" ? "Match disputed. It will not count toward verified career totals." : "Your stats confirmation was saved. The match is waiting for the remaining checks.", result.status === "verified");
-      await loadInbox(); await loadHistory();
-    } catch (error) { notice(error.message || "Could not submit player verification."); }
+      await API().verifyPlayerStats(code, playerId, decision, "");
+      notice(
+        decision === "confirm"
+          ? "Stats accepted. They will now count toward this player's career totals."
+          : "Stats declined. They will not be added to this player's career totals.",
+        decision === "confirm"
+      );
+      activeApprovalRequest = null;
+      await loadInbox();
+      await loadHistory();
+    } catch (error) {
+      notice(error.message || "Could not submit your stats decision.");
+      if (acceptButton) acceptButton.disabled = false;
+      if (declineButton) declineButton.disabled = false;
+    }
   }
 
   async function loadHistory() {
@@ -500,6 +861,8 @@
     observeProfileModal();
     window.ssOpenMatchCenter = openMatchCenter;
     window.ssOpenSaveMatch = openSaveMatch;
+    window.ssCricketMatchFinished = startFinishCountdown;
+    window.ssResetCricketFinishFlow = resetCricketFinishFlow;
     // The app hides/shows sport sections without reloading, so keep save buttons present.
     const observer = new MutationObserver(addScorerButtons);
     observer.observe(document.body, { childList: true, subtree: true });

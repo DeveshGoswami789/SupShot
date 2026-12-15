@@ -79,10 +79,6 @@ removePlayer: publicId => request(
             `/api/matches/${encodeURIComponent(code)}/submit`,
             { method: "POST", body: JSON.stringify({ result, markProvisional, telemetrySessionId }) }
         ),
-        verifyMatch: (code, decision, note = "") => request(
-            `/api/matches/${encodeURIComponent(code)}/verify`,
-            { method: "POST", body: JSON.stringify({ decision, note }) }
-        ),
         verifyPlayerStats: (code, playerId, decision, note = "") => request(
             `/api/matches/${encodeURIComponent(code)}/player-verify`,
             { method: "POST", body: JSON.stringify({ playerId, decision, note }) }
